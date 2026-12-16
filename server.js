@@ -14,7 +14,9 @@ const {
 
 const PORT = process.env.PORT || 3000;
 const DB_FILE = path.join(__dirname, 'rose.db');
-const WA_AUTH_DIR = path.join(__dirname, 'wa_auth');
+const WA_AUTH_DIR = process.env.WA_AUTH_DIR
+  ? path.resolve(process.env.WA_AUTH_DIR)
+  : path.join(__dirname, 'wa_auth');
 
 const db = new DatabaseSync(DB_FILE);
 db.exec('PRAGMA journal_mode = WAL;');
@@ -210,8 +212,10 @@ function clearWATimers() {
 function scheduleWAReconnect(reason = '') {
   if (!wa.shouldRun) return;
   if (wa.reconnectTimer) return;
-  wa.reconnectAttempts = Math.min(wa.reconnectAttempts + 1, 50);
-  const delay = Math.min(30000, 2000 + wa.reconnectAttempts * 2000);
+  wa.reconnectAttempts = Math.min(wa.reconnectAttempts + 1, 12);
+  const baseDelay = Math.min(60000, 1500 * (2 ** Math.min(wa.reconnectAttempts - 1, 6)));
+  const jitter = Math.floor(Math.random() * 1500);
+  const delay = baseDelay + jitter;
   setWAStatus('connecting', `انقطع الاتصال. إعادة المحاولة خلال ${Math.round(delay/1000)} ثانية...`, { lastError: reason || wa.lastError });
   wa.reconnectTimer = setTimeout(() => {
     wa.reconnectTimer = null;
@@ -253,6 +257,7 @@ function extractMessageText(msg) {
 
 async function startWhatsApp(forceNew = false) {
   if (wa.connecting) return waPublicStatus();
+  if (wa.status === 'connected' && wa.sock) return waPublicStatus();
   wa.shouldRun = true;
   wa.connecting = true;
   clearWATimers();
@@ -326,8 +331,11 @@ async function startWhatsApp(forceNew = false) {
       if (connection === 'close') {
         const err = lastDisconnect?.error;
         const statusCode = err?.output?.statusCode || err?.status || 0;
-        const reason = (DisconnectReason && DisconnectReason[statusCode]) ? String(statusCode) : String(statusCode || err?.message || 'unknown');
-        const loggedOut = statusCode === DisconnectReason.loggedOut || statusCode === 401;
+        const reason = err?.message
+          ? `${statusCode}:${err.message}`
+          : String(statusCode || 'unknown');
+        const loggedOut = statusCode === DisconnectReason.loggedOut
+          || statusCode === 401;
         wa.sock = null;
         wa.qr = null;
         wa.qrDataUrl = '';
@@ -384,7 +392,7 @@ async function startWhatsApp(forceNew = false) {
       } catch (e) {
         // ignore; connection.update will handle real disconnects
       }
-    }, 45000);
+    }, 20000);
 
     return waPublicStatus();
   } catch (e) {
@@ -952,6 +960,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/integrations/whatsapp/restart' && method === 'POST') {
     try {
       wa.shouldRun = true;
+      await stopWhatsApp(false);
       await startWhatsApp(false);
       return sendJSON(res, 200, waPublicStatus());
     } catch (e) {
@@ -984,10 +993,23 @@ function startWAKeepAlive() {
   wa.keepAliveTimer = setInterval(async () => {
     try {
       const s = getSettings();
-      if (s.wa_keep_alive === '0') return;
+      if (s.wa_keep_alive === '0' || !wa.shouldRun) return;
       if (wa.status === 'connected' && wa.sock) {
-        // light keepalive: presence + seen timestamp
-        try { await wa.sock.sendPresenceUpdate('available'); setSetting('wa_last_seen_at', nowISO()); } catch {}
+        const readyState = wa.sock.ws?.readyState;
+        if (readyState !== undefined && readyState !== 1) {
+          wa.sock = null;
+          setWAStatus('disconnected', 'انقطع اتصال الواتساب وسيتم استعادته تلقائيًا.', { lastError: `socket:${readyState}` });
+          scheduleWAReconnect(`socket:${readyState}`);
+          return;
+        }
+        try {
+          await wa.sock.sendPresenceUpdate('available');
+          setSetting('wa_last_seen_at', nowISO());
+        } catch (e) {
+          wa.sock = null;
+          setWAStatus('disconnected', 'انقطع نبض اتصال واتساب وسيتم استعادته تلقائيًا.', { lastError: e.message });
+          scheduleWAReconnect(`heartbeat:${e.message}`);
+        }
         return;
       }
       if (!wa.connecting && !wa.reconnectTimer && wa.status !== 'qr') {
