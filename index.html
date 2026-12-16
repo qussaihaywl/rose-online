@@ -104,13 +104,9 @@
     </header>
 
     <div class="tabs">
-      <button class="tab active" data-tab="settings" onclick="switchTab('settings', this)">
+      <button class="tab active" data-tab="whatsapp" onclick="switchTab('whatsapp', this)">
         <span class="tab-ic"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h3v3h-3zM17 17h3v3h-3zM17 13h3v1h-3zM13 17h1v3h-1z"/></svg></span>
-        <span>ربط واتساب (QR)</span>
-      </button>
-      <button class="tab" data-tab="chats" onclick="switchTab('chats', this)">
-        <span class="tab-ic"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
-        <span>المحادثات</span>
+        <span>واتساب</span>
       </button>
       <button class="tab" data-tab="reps" onclick="switchTab('reps', this)">
         <span class="tab-ic"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
@@ -171,7 +167,7 @@
       </div>
     </section>
 
-    <section class="tab-panel active" id="tab-settings">
+    <section class="tab-panel active" id="tab-whatsapp">
       <div class="monitor-banner">
         <div class="monitor-icon"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div>
         <div style="flex:1;min-width:0">
@@ -250,10 +246,7 @@
           </div>
         </div>
       </div>
-    </section>
-
-    <!-- CHATS TAB -->
-    <section class="tab-panel" id="tab-chats">
+      <div style="margin:18px 0 10px" class="section-title">المحادثات</div>
       <div class="grid-chat">
         <div class="card conversations-card">
           <div class="card-head">
