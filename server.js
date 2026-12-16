@@ -87,6 +87,11 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 `);
 
+const messageColumns = db.prepare("PRAGMA table_info(messages)").all();
+if (!messageColumns.some(column => column.name === 'rep_id')) {
+  db.exec("ALTER TABLE messages ADD COLUMN rep_id TEXT DEFAULT ''");
+}
+
 const repColumns = db.prepare("PRAGMA table_info(reps)").all();
 if (!repColumns.some(column => column.name === 'active')) {
   db.exec("ALTER TABLE reps ADD COLUMN active INTEGER NOT NULL DEFAULT 1");
@@ -368,9 +373,10 @@ async function startWhatsApp(forceNew = false) {
             const exists = db.prepare('SELECT id FROM messages WHERE channel=? AND external_id=? AND direction=? LIMIT 1').get('whatsapp', externalId, fromMe ? 'out' : 'in');
             if (exists) continue;
           }
-          db.prepare(`INSERT INTO messages (id,channel,direction,external_id,sender_name,sender_phone,body,status,raw_json,created_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?)`)
-            .run(uid('msg'), 'whatsapp', fromMe ? 'out' : 'in', clean(externalId), clean(fromMe ? (wa.me?.name || 'Rose Online') : name), clean(phone), clean(text), fromMe ? 'sent' : 'received', JSON.stringify({ key: msg.key, type, pushName: msg.pushName }), ts);
+          const rep = !fromMe ? findRepByPhone(phone) : null;
+          db.prepare(`INSERT INTO messages (id,channel,direction,external_id,sender_name,sender_phone,body,status,raw_json,rep_id,created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+            .run(uid('msg'), 'whatsapp', fromMe ? 'out' : 'in', clean(externalId), clean(fromMe ? (wa.me?.name || 'Rose Online') : name), clean(phone), clean(text), fromMe ? 'sent' : 'received', JSON.stringify({ key: msg.key, type, pushName: msg.pushName }), rep?.id || '', ts);
           if (!fromMe) {
             setSetting('wa_last_incoming_at', ts);
             setSetting('wa_last_seen_at', nowISO());
@@ -475,6 +481,23 @@ function nowISO() { return new Date().toISOString(); }
 function num(v, def=0) { const n = Number(v); return Number.isFinite(n) ? n : def; }
 function clean(s) { return String(s ?? '').trim(); }
 
+function normalizePhoneDigits(phone) {
+  let digits = String(phone || '').replace(/[^\d]/g, '');
+  if (digits.startsWith('00')) digits = digits.slice(2);
+  if (digits.startsWith('0') && digits.length >= 10) digits = '962' + digits.slice(1);
+  return digits;
+}
+
+function findRepByPhone(phone) {
+  const digits = normalizePhoneDigits(phone);
+  if (!digits) return null;
+  const reps = db.prepare('SELECT * FROM reps WHERE active=1').all();
+  return reps.find(rep => {
+    const repDigits = normalizePhoneDigits(rep.phone);
+    return repDigits && (repDigits === digits || repDigits.endsWith(digits) || digits.endsWith(repDigits));
+  }) || null;
+}
+
 function all(table, orderBy='created_at DESC') {
   // whitelist table names to be safe
   const allowed = { merchants:'created_at DESC', products:'created_at DESC', reps:'created_at DESC', orders:'created_at DESC', messages:'created_at DESC' };
@@ -551,7 +574,7 @@ function shapeRepRow(r){
   return { id:r.id, name:r.name, phone:r.phone, commission:r.commission, notes:r.notes, active:r.active !== 0, created:r.created_at };
 }
 function shapeMessageRow(r){
-  return { id:r.id, channel:r.channel, direction:r.direction, externalId:r.external_id, senderName:r.sender_name, senderPhone:r.sender_phone, body:r.body, status:r.status, created:r.created_at };
+  return { id:r.id, channel:r.channel, direction:r.direction, externalId:r.external_id, senderName:r.sender_name, senderPhone:r.sender_phone, body:r.body, status:r.status, repId:r.rep_id || '', created:r.created_at };
 }
 
 async function handleWhatsAppWebhookPost(body) {
@@ -819,6 +842,31 @@ const server = http.createServer(async (req, res) => {
   // Orders CRUD
   if (pathname === '/api/orders' && method === 'GET') {
     return sendJSON(res, 200, all('orders').map(shapeOrderRow));
+  }
+  if (pathname === '/api/orders/from-message' && method === 'POST') {
+    try {
+      const b = await readBody(req);
+      const message = db.prepare('SELECT * FROM messages WHERE id=?').get(clean(b.messageId));
+      if (!message) return sendJSON(res,404,{ok:false,error:'الرسالة غير موجودة'});
+      if (message.direction !== 'in') return sendJSON(res,400,{ok:false,error:'يمكن تحويل الرسائل الواردة فقط إلى طلب'});
+      const rep = message.rep_id ? db.prepare('SELECT * FROM reps WHERE id=? AND active=1').get(message.rep_id) : findRepByPhone(message.sender_phone);
+      if (!rep) return sendJSON(res,400,{ok:false,error:'المرسل غير مسجل كمندوبة نشطة'});
+      const existingOrder = db.prepare('SELECT id FROM orders WHERE rep_id=? AND source_detail=? LIMIT 1').get(rep.id, clean(message.body));
+      if (existingOrder) return sendJSON(res,200,{ok:true,item:shapeOrderRow(db.prepare('SELECT * FROM orders WHERE id=?').get(existingOrder.id)),duplicate:true});
+      const customerName = clean(b.customerName) || clean(message.sender_name) || 'طلب من مندوبة';
+      const customerPhone = clean(b.customerPhone);
+      const customerAddress = clean(b.customerAddress);
+      const qty = Math.max(1, num(b.qty,1));
+      const costPrice = num(b.costPrice,0);
+      const sellPrice = num(b.sellPrice, costPrice);
+      const total = sellPrice * qty;
+      const profit = (sellPrice - costPrice) * qty;
+      const id = uid('o');
+      db.prepare(`INSERT INTO orders (id,created_at,source,source_detail,merchant_id,product_id,rep_id,customer_name,customer_phone,customer_address,qty,cost_price,sell_price,total,profit,status,notes)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .run(id, nowISO(), 'مندوبة', clean(message.body), '', '', rep.id, customerName, customerPhone, customerAddress, qty, costPrice, sellPrice, total, profit, 'جديد', `طلب من مندوبة ${rep.name}\n${clean(message.body)}`);
+      return sendJSON(res,200,{ok:true,item:shapeOrderRow(db.prepare('SELECT * FROM orders WHERE id=?').get(id))});
+    } catch(e){ return sendJSON(res,400,{ok:false,error:e.message}); }
   }
   if (pathname === '/api/orders' && method === 'POST') {
     try {

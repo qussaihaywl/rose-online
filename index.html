@@ -108,6 +108,10 @@
         <span class="tab-ic"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h3v3h-3zM17 17h3v3h-3zM17 13h3v1h-3zM13 17h1v3h-1z"/></svg></span>
         <span>واتساب</span>
       </button>
+      <button class="tab" data-tab="orders" onclick="switchTab('orders', this)">
+        <span class="tab-ic"><svg viewBox="0 0 24 24"><path d="M6 2h12l2 4v16H4V6zM4 6h16M8 10h8M8 14h8M8 18h5"/></svg></span>
+        <span>الطلبات</span>
+      </button>
       <button class="tab" data-tab="reps" onclick="switchTab('reps', this)">
         <span class="tab-ic"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
         <span>المندوبات</span>
@@ -134,6 +138,46 @@
         <div class="stat-label">الصادرة</div>
         <div class="stat-value" id="stOut">0</div>
         <div class="stat-meta">رسائل مرسلة من النظام</div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-orders">
+      <div class="card">
+        <div class="card-head">
+          <div><h2>إدارة الطلبات</h2><p>متابعة الطلبات المضافة يدويًا أو القادمة من رسائل المندوبات عبر واتساب.</p></div>
+          <span class="badge b-warn" id="ordersCount">0 طلب</span>
+        </div>
+        <div class="card-body">
+          <form id="orderForm" onsubmit="saveOrder(event)" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px">
+            <input type="hidden" id="orderId" />
+            <input class="field" id="orderCustomerName" placeholder="اسم الزبون" required />
+            <input class="field" id="orderCustomerPhone" placeholder="رقم هاتف الزبون" />
+            <input class="field" id="orderCustomerAddress" placeholder="عنوان الزبون" />
+            <select class="field" id="orderRep"><option value="">بدون مندوبة</option></select>
+            <select class="field" id="orderSource">
+              <option value="واتساب">واتساب</option><option value="فيسبوك">فيسبوك</option><option value="صفحة">صفحة</option><option value="مندوبة">مندوبة</option>
+            </select>
+            <select class="field" id="orderStatus">
+              <option value="جديد">جديد</option><option value="قيد التجهيز">قيد التجهيز</option><option value="تم الشحن">تم الشحن</option><option value="تم التسليم">تم التسليم</option><option value="ملغي">ملغي</option>
+            </select>
+            <input class="field" id="orderQty" type="number" min="1" step="1" value="1" placeholder="الكمية" />
+            <input class="field" id="orderCost" type="number" min="0" step="0.01" value="0" placeholder="سعر التكلفة" />
+            <input class="field" id="orderSell" type="number" min="0" step="0.01" value="0" placeholder="سعر البيع" />
+            <input class="field" id="orderNotes" placeholder="ملاحظات الطلب" style="grid-column:1/-1" />
+            <div style="display:flex;gap:8px;grid-column:1/-1">
+              <button class="btn btn-primary" type="submit" id="orderSubmit">إضافة طلب</button>
+              <button class="btn btn-secondary" type="button" onclick="resetOrderForm()">إلغاء التعديل</button>
+            </div>
+          </form>
+          <div style="overflow-x:auto">
+            <table style="width:100%;border-collapse:collapse">
+              <thead><tr style="text-align:right;border-bottom:1px solid var(--line)">
+                <th style="padding:10px">الزبون</th><th style="padding:10px">الهاتف</th><th style="padding:10px">المندوبة</th><th style="padding:10px">الإجمالي</th><th style="padding:10px">الحالة</th><th style="padding:10px">إجراءات</th>
+              </tr></thead>
+              <tbody id="ordersTable"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -320,7 +364,7 @@
   <div class="toast-wrap" id="toastWrap"></div>
 
   <script>
-    const state = { settings: { storeName: 'روز أونلاين', whatsapp: {} }, messages: [], reps: [], selectedPhone: null, poller: null, fastPoller: null };
+    const state = { settings: { storeName: 'روز أونلاين', whatsapp: {} }, messages: [], reps: [], orders: [], selectedPhone: null, poller: null, fastPoller: null };
 
     function esc(s){ return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
     function fmtTime(iso){ if(!iso) return ''; const d=new Date(iso); return isNaN(d)?'':d.toLocaleTimeString('ar-JO',{hour:'2-digit',minute:'2-digit'}); }
@@ -477,9 +521,107 @@
         const who=dir==='out'?'روز أونلاين':(m.senderName||phone||'عميل');
         const status=m.status?`<span class="status-pill">${esc(m.status)}</span>`:'';
         const bodyText=m.body?esc(m.body):'<span style="color:#9a9297">رسالة بدون نص</span>';
-        html+=`<div class="bubble-row ${dir}"><div class="bubble"><div class="bubble-meta"><span class="bubble-name">${esc(who)}</span></div><div class="bubble-text">${bodyText}</div><div class="bubble-foot">${status}<span>${esc(fmtTime(m.created))}</span></div></div></div>`;
+        const rep=dir==='in' ? state.reps.find(r=>r.id===m.repId || (r.phone && m.senderPhone && r.phone.replace(/\\D/g,'').endsWith(m.senderPhone.replace(/\\D/g,'')))) : null;
+        const repAction=rep ? `<button class="btn btn-primary btn-sm" type="button" onclick="createOrderFromMessage('${esc(m.id)}')">إنشاء طلب للمندوبة ${esc(rep.name)}</button>` : '';
+        html+=`<div class="bubble-row ${dir}"><div class="bubble"><div class="bubble-meta"><span class="bubble-name">${esc(who)}</span>${rep?' <span class="badge b-ok" style="padding:3px 7px">مندوبة: '+esc(rep.name)+'</span>':''}</div><div class="bubble-text">${bodyText}</div>${repAction?`<div style="margin-top:8px">${repAction}</div>`:''}<div class="bubble-foot">${status}<span>${esc(fmtTime(m.created))}</span></div></div></div>`;
       }
       body.innerHTML=html; body.scrollTop=body.scrollHeight;
+    }
+
+    function renderOrders(){
+      const table=document.getElementById('ordersTable');
+      const select=document.getElementById('orderRep');
+      if(select){
+        const current=select.value;
+        select.innerHTML='<option value="">بدون مندوبة</option>'+state.reps.filter(r=>r.active).map(r=>`<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
+        select.value=current;
+      }
+      if(!table) return;
+      document.getElementById('ordersCount').textContent=state.orders.length+' طلب';
+      if(!state.orders.length){
+        table.innerHTML='<tr><td colspan="6" style="padding:18px;text-align:center;color:var(--muted)">لا توجد طلبات بعد</td></tr>';
+        return;
+      }
+      table.innerHTML=state.orders.map(order=>{
+        const rep=state.reps.find(r=>r.id===order.repId);
+        return `<tr style="border-bottom:1px solid var(--line2)">
+          <td style="padding:10px;font-weight:700">${esc(order.customerName||'—')}</td>
+          <td style="padding:10px">${esc(order.customerPhone||'—')}</td>
+          <td style="padding:10px">${esc(rep?.name||'—')}</td>
+          <td style="padding:10px">${esc(order.total||0)} دينار</td>
+          <td style="padding:10px"><span class="badge ${order.status==='ملغي'?'b-off':(order.status==='تم التسليم'?'b-ok':'b-warn')}">${esc(order.status)}</span></td>
+          <td style="padding:10px;display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-secondary btn-sm" type="button" onclick="editOrder('${esc(order.id)}')">تعديل</button>
+            <button class="btn btn-danger btn-sm" type="button" onclick="deleteOrder('${esc(order.id)}')">حذف</button>
+          </td>
+        </tr>`;
+      }).join('');
+    }
+
+    function resetOrderForm(){
+      document.getElementById('orderForm').reset();
+      document.getElementById('orderId').value='';
+      document.getElementById('orderQty').value='1';
+      document.getElementById('orderCost').value='0';
+      document.getElementById('orderSell').value='0';
+      document.getElementById('orderSubmit').textContent='إضافة طلب';
+    }
+
+    function editOrder(id){
+      const order=state.orders.find(o=>o.id===id);
+      if(!order) return;
+      document.getElementById('orderId').value=order.id;
+      document.getElementById('orderCustomerName').value=order.customerName||'';
+      document.getElementById('orderCustomerPhone').value=order.customerPhone||'';
+      document.getElementById('orderCustomerAddress').value=order.customerAddress||'';
+      document.getElementById('orderRep').value=order.repId||'';
+      document.getElementById('orderSource').value=order.source||'واتساب';
+      document.getElementById('orderStatus').value=order.status||'جديد';
+      document.getElementById('orderQty').value=order.qty||1;
+      document.getElementById('orderCost').value=order.costPrice||0;
+      document.getElementById('orderSell').value=order.sellPrice||0;
+      document.getElementById('orderNotes').value=order.notes||'';
+      document.getElementById('orderSubmit').textContent='حفظ التعديلات';
+      switchTab('orders', document.querySelector('[data-tab="orders"]'));
+    }
+
+    async function saveOrder(event){
+      event.preventDefault();
+      const id=document.getElementById('orderId').value;
+      const payload={
+        source:document.getElementById('orderSource').value,
+        repId:document.getElementById('orderRep').value,
+        customerName:document.getElementById('orderCustomerName').value.trim(),
+        customerPhone:document.getElementById('orderCustomerPhone').value.trim(),
+        customerAddress:document.getElementById('orderCustomerAddress').value.trim(),
+        qty:Number(document.getElementById('orderQty').value||1),
+        costPrice:Number(document.getElementById('orderCost').value||0),
+        sellPrice:Number(document.getElementById('orderSell').value||0),
+        status:document.getElementById('orderStatus').value,
+        notes:document.getElementById('orderNotes').value.trim()
+      };
+      try{
+        await api(id?'/api/orders/'+encodeURIComponent(id):'/api/orders',{method:id?'PUT':'POST',body:JSON.stringify(payload)});
+        resetOrderForm(); await loadData(); toast(id?'تم تعديل الطلب':'تمت إضافة الطلب');
+      }catch(e){ toast(e.message,'error'); }
+    }
+
+    async function deleteOrder(id){
+      if(!confirm('هل تريد حذف الطلب؟')) return;
+      try{
+        await api('/api/orders/'+encodeURIComponent(id),{method:'DELETE'});
+        await loadData(); toast('تم حذف الطلب');
+      }catch(e){ toast(e.message,'error'); }
+    }
+
+    async function createOrderFromMessage(messageId){
+      try{
+        const result=await api('/api/orders/from-message',{method:'POST',body:JSON.stringify({messageId})});
+        await loadData();
+        switchTab('orders', document.querySelector('[data-tab="orders"]'));
+        editOrder(result.item.id);
+        toast(result.duplicate?'الطلب مرتبط بهذه الرسالة مسبقًا':'تم تحويل رسالة المندوبة إلى طلب');
+      }catch(e){ toast(e.message,'error'); }
     }
 
     function renderReps(){
@@ -558,10 +700,11 @@
       state.settings=data.settings||state.settings;
       state.messages=(data.messages||[]).slice().sort((a,b)=> new Date(b.created)-new Date(a.created));
       state.reps=data.reps||[];
+      state.orders=data.orders||[];
       const storeName=(state.settings.storeName||'روز أونلاين').trim();
       document.getElementById('storeNamePill').textContent=storeName;
       document.title=storeName+' - واتساب';
-      renderStats(); renderConversations(); renderChat(); renderHealth(state.settings.whatsapp||{}); renderReps();
+      renderStats(); renderConversations(); renderChat(); renderHealth(state.settings.whatsapp||{}); renderReps(); renderOrders();
       document.getElementById('lastRefresh').textContent='آخر تحديث: '+new Date().toLocaleString('ar-JO');
     }
 
