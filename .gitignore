@@ -1,0 +1,12 @@
+node_modules/
+wa_auth/
+rose.db
+rose.db-shm
+rose.db-wal
+*.log
+.DS_Store
+Thumbs.db
+_fix*.js
+_fix*.py
+_tmp.txt
+
