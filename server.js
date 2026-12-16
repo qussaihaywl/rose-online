@@ -362,8 +362,14 @@ async function startWhatsApp(forceNew = false) {
         wa.qrDataUrl = '';
         if (loggedOut) {
           wa.shouldRun = true;
-          setWAStatus('disconnected', 'انتهت صلاحية جلسة واتساب مؤقتًا. جاري استعادتها تلقائيًا.', { lastError: 'logged_out', me: null });
-          console.log('[wa] session expired, preserving auth and attempting recovery');
+          try {
+            if (fs.existsSync(WA_AUTH_DIR)) fs.rmSync(WA_AUTH_DIR, { recursive: true, force: true });
+            fs.mkdirSync(WA_AUTH_DIR, { recursive: true });
+          } catch (e) {
+            console.error('[wa] failed to reset expired auth:', e.message);
+          }
+          setWAStatus('disconnected', 'انتهت صلاحية جلسة واتساب. يتم إنشاء رمز QR جديد للربط.', { lastError: 'logged_out', me: null });
+          console.log('[wa] session expired, reset auth and requesting a fresh QR');
           scheduleWAReconnect('session_expired');
         } else {
           setWAStatus('disconnected', 'انقطع الاتصال وسيتم إعادة المحاولة تلقائيًا.', { lastError: `close:${reason}` });
