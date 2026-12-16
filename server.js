@@ -16,7 +16,9 @@ const PORT = process.env.PORT || 3000;
 const DB_FILE = path.join(__dirname, 'rose.db');
 const WA_AUTH_DIR = process.env.WA_AUTH_DIR
   ? path.resolve(process.env.WA_AUTH_DIR)
-  : path.join(__dirname, 'wa_auth');
+  : (process.platform !== 'win32' && fs.existsSync('/var/data')
+    ? '/var/data/wa_auth'
+    : path.join(__dirname, 'wa_auth'));
 
 const db = new DatabaseSync(DB_FILE);
 db.exec('PRAGMA journal_mode = WAL;');
@@ -159,7 +161,8 @@ const wa = {
   presenceTimer: null,
   reconnectAttempts: 0,
   me: null,
-  saveCreds: null
+  saveCreds: null,
+  qrStartedAt: 0
 };
 
 function waPublicStatus() {
@@ -276,6 +279,12 @@ async function startWhatsApp(forceNew = false) {
       fs.rmSync(WA_AUTH_DIR, { recursive: true, force: true });
     }
     if (!fs.existsSync(WA_AUTH_DIR)) fs.mkdirSync(WA_AUTH_DIR, { recursive: true });
+    const credsFile = path.join(WA_AUTH_DIR, 'creds.json');
+    const backupFile = path.join(WA_AUTH_DIR, 'creds.json.bak');
+    if (!fs.existsSync(credsFile) && fs.existsSync(backupFile)) {
+      fs.copyFileSync(backupFile, credsFile);
+      console.log('[wa] restored credentials backup');
+    }
 
     setWAStatus('connecting', 'جاري بدء الاتصال بواتساب...', { lastError: '' });
     const { state, saveCreds } = await useMultiFileAuthState(WA_AUTH_DIR);
@@ -303,7 +312,12 @@ async function startWhatsApp(forceNew = false) {
     wa.sock = sock;
 
     sock.ev.on('creds.update', async () => {
-      try { await saveCreds(); } catch (e) { console.error('[wa] saveCreds error', e.message); }
+      try {
+        await saveCreds();
+        const credsFile = path.join(WA_AUTH_DIR, 'creds.json');
+        const backupFile = path.join(WA_AUTH_DIR, 'creds.json.bak');
+        if (fs.existsSync(credsFile)) fs.copyFileSync(credsFile, backupFile);
+      } catch (e) { console.error('[wa] saveCreds error', e.message); }
     });
 
     sock.ev.on('connection.update', async (update) => {
@@ -311,6 +325,7 @@ async function startWhatsApp(forceNew = false) {
       if (qr) {
         try {
           wa.qr = qr;
+          wa.qrStartedAt = Date.now();
           wa.qrDataUrl = await qrcode.toDataURL(qr, { margin: 1, width: 320 });
           setSetting('wa_last_qr_at', nowISO());
           setWAStatus('qr', 'امسح رمز QR من واتساب على الهاتف لربط الحساب.');
@@ -324,6 +339,7 @@ async function startWhatsApp(forceNew = false) {
       if (connection === 'open') {
         wa.qr = null;
         wa.qrDataUrl = '';
+        wa.qrStartedAt = 0;
         wa.reconnectAttempts = 0;
         const me = sock.user || {};
         wa.me = { id: me.id || '', name: me.name || me.verifiedName || '', notify: me.notify || '' };
@@ -345,9 +361,10 @@ async function startWhatsApp(forceNew = false) {
         wa.qr = null;
         wa.qrDataUrl = '';
         if (loggedOut) {
-          wa.shouldRun = false;
-          setWAStatus('disconnected', 'تم تسجيل الخروج من واتساب. امسح QR مرة أخرى للربط.', { lastError: 'logged_out', me: null });
-          console.log('[wa] logged out');
+          wa.shouldRun = true;
+          setWAStatus('disconnected', 'انتهت صلاحية جلسة واتساب مؤقتًا. جاري استعادتها تلقائيًا.', { lastError: 'logged_out', me: null });
+          console.log('[wa] session expired, preserving auth and attempting recovery');
+          scheduleWAReconnect('session_expired');
         } else {
           setWAStatus('disconnected', 'انقطع الاتصال وسيتم إعادة المحاولة تلقائيًا.', { lastError: `close:${reason}` });
           console.log('[wa] disconnected', reason);
@@ -1063,6 +1080,10 @@ function startWAKeepAlive() {
       if (!wa.connecting && !wa.reconnectTimer && wa.status !== 'qr') {
         console.log('[wa] keepalive: attempting reconnect...');
         startWhatsApp(false).catch(e => console.log('[wa] keepalive reconnect failed:', e.message));
+      }
+      if (!wa.connecting && !wa.reconnectTimer && wa.status === 'qr' && wa.qrStartedAt && Date.now() - wa.qrStartedAt > 90000) {
+        console.log('[wa] keepalive: refreshing expired QR');
+        startWhatsApp(false).catch(e => console.log('[wa] QR refresh failed:', e.message));
       }
     } catch (e) {
       console.log('[wa] keepalive error:', e.message);
