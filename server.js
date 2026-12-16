@@ -85,6 +85,11 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 `);
 
+const repColumns = db.prepare("PRAGMA table_info(reps)").all();
+if (!repColumns.some(column => column.name === 'active')) {
+  db.exec("ALTER TABLE reps ADD COLUMN active INTEGER NOT NULL DEFAULT 1");
+}
+
 const defaultSettings = {
   storeName: 'روز أونلاين',
   markup: '2',
@@ -535,7 +540,7 @@ function shapeMerchantRow(r){
   return { id:r.id, name:r.name, phone:r.phone, source:r.source, notes:r.notes, created:r.created_at };
 }
 function shapeRepRow(r){
-  return { id:r.id, name:r.name, phone:r.phone, commission:r.commission, notes:r.notes, created:r.created_at };
+  return { id:r.id, name:r.name, phone:r.phone, commission:r.commission, notes:r.notes, active:r.active !== 0, created:r.created_at };
 }
 function shapeMessageRow(r){
   return { id:r.id, channel:r.channel, direction:r.direction, externalId:r.external_id, senderName:r.sender_name, senderPhone:r.sender_phone, body:r.body, status:r.status, created:r.created_at };
@@ -778,9 +783,9 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       const name = clean(b.name);
       if (!name) return sendJSON(res, 400, { ok:false, error:'اسم المندوبة مطلوب' });
-      const item = { id: uid('r'), name, phone: clean(b.phone), commission: num(b.commission,0), notes: clean(b.notes), created_at: nowISO() };
-      db.prepare('INSERT INTO reps (id,name,phone,commission,notes,created_at) VALUES (?,?,?,?,?,?)')
-        .run(item.id, item.name, item.phone, item.commission, item.notes, item.created_at);
+      const item = { id: uid('r'), name, phone: clean(b.phone), commission: num(b.commission,0), notes: clean(b.notes), active: b.active === false ? 0 : 1, created_at: nowISO() };
+      db.prepare('INSERT INTO reps (id,name,phone,commission,notes,active,created_at) VALUES (?,?,?,?,?,?,?)')
+        .run(item.id, item.name, item.phone, item.commission, item.notes, item.active, item.created_at);
       return sendJSON(res, 200, { ok:true, item: shapeRepRow(item) });
     } catch(e){ return sendJSON(res,400,{ok:false,error:e.message}); }
   }
@@ -790,8 +795,9 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       const ex = db.prepare('SELECT * FROM reps WHERE id=?').get(id);
       if (!ex) return sendJSON(res,404,{ok:false,error:'غير موجود'});
-      db.prepare('UPDATE reps SET name=?, phone=?, commission=?, notes=? WHERE id=?')
-        .run(clean(b.name)||ex.name, clean(b.phone), num(b.commission, ex.commission), clean(b.notes), id);
+      const active = b.active !== undefined ? (b.active ? 1 : 0) : ex.active;
+      db.prepare('UPDATE reps SET name=?, phone=?, commission=?, notes=?, active=? WHERE id=?')
+        .run(clean(b.name)||ex.name, clean(b.phone), num(b.commission, ex.commission), clean(b.notes), active, id);
       return sendJSON(res,200,{ok:true, item: shapeRepRow(db.prepare('SELECT * FROM reps WHERE id=?').get(id)) });
     } catch(e){ return sendJSON(res,400,{ok:false,error:e.message}); }
   }
@@ -811,6 +817,10 @@ const server = http.createServer(async (req, res) => {
       const b = await readBody(req);
       const o = normalizeOrderInput(b, null);
       if (!o.customer_name && !o.product_id) return sendJSON(res,400,{ok:false,error:'أدخل اسم الزبون أو اختر منتج'});
+      if (o.rep_id) {
+        const rep = db.prepare('SELECT active FROM reps WHERE id=?').get(o.rep_id);
+        if (!rep || rep.active === 0) return sendJSON(res,400,{ok:false,error:'لا يمكن اختيار مندوبة موقوفة'});
+      }
       const id = uid('o');
       const created_at = nowISO();
       db.prepare(`INSERT INTO orders (id,created_at,source,source_detail,merchant_id,product_id,rep_id,customer_name,customer_phone,customer_address,qty,cost_price,sell_price,total,profit,status,notes)
@@ -826,6 +836,10 @@ const server = http.createServer(async (req, res) => {
       const ex = db.prepare('SELECT * FROM orders WHERE id=?').get(id);
       if (!ex) return sendJSON(res,404,{ok:false,error:'غير موجود'});
       const o = normalizeOrderInput(b, ex);
+      if (o.rep_id) {
+        const rep = db.prepare('SELECT active FROM reps WHERE id=?').get(o.rep_id);
+        if (!rep || rep.active === 0) return sendJSON(res,400,{ok:false,error:'لا يمكن اختيار مندوبة موقوفة'});
+      }
       db.prepare(`UPDATE orders SET source=?,source_detail=?,merchant_id=?,product_id=?,rep_id=?,customer_name=?,customer_phone=?,customer_address=?,qty=?,cost_price=?,sell_price=?,total=?,profit=?,status=?,notes=? WHERE id=?`)
         .run(o.source,o.source_detail,o.merchant_id,o.product_id,o.rep_id,o.customer_name,o.customer_phone,o.customer_address,o.qty,o.cost_price,o.sell_price,o.total,o.profit,o.status,o.notes,id);
       return sendJSON(res,200,{ok:true, item: shapeOrderRow(db.prepare('SELECT * FROM orders WHERE id=?').get(id)) });

@@ -112,6 +112,10 @@
         <span class="tab-ic"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
         <span>المحادثات</span>
       </button>
+      <button class="tab" data-tab="reps" onclick="switchTab('reps', this)">
+        <span class="tab-ic"><svg viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+        <span>المندوبات</span>
+      </button>
     </div>
 
     <section class="stats">
@@ -134,6 +138,36 @@
         <div class="stat-label">الصادرة</div>
         <div class="stat-value" id="stOut">0</div>
         <div class="stat-meta">رسائل مرسلة من النظام</div>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-reps">
+      <div class="card">
+        <div class="card-head">
+          <div><h2>إدارة المندوبات</h2><p>إضافة وتعديل المندوبات وإيقافها أو تفعيلها.</p></div>
+          <span class="badge b-ok" id="repsCount">0 مندوبة</span>
+        </div>
+        <div class="card-body">
+          <form id="repForm" onsubmit="saveRep(event)" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:18px">
+            <input type="hidden" id="repId" />
+            <input class="field" id="repName" placeholder="اسم المندوبة" required />
+            <input class="field" id="repPhone" placeholder="رقم الهاتف" />
+            <input class="field" id="repCommission" type="number" min="0" step="0.01" placeholder="نسبة العمولة" />
+            <input class="field" id="repNotes" placeholder="ملاحظات" />
+            <div style="display:flex;gap:8px;grid-column:1/-1">
+              <button class="btn btn-primary" type="submit" id="repSubmit">إضافة مندوبة</button>
+              <button class="btn btn-secondary" type="button" onclick="resetRepForm()">إلغاء التعديل</button>
+            </div>
+          </form>
+          <div style="overflow-x:auto">
+            <table style="width:100%;border-collapse:collapse">
+              <thead><tr style="text-align:right;border-bottom:1px solid var(--line)">
+                <th style="padding:10px">الاسم</th><th style="padding:10px">الهاتف</th><th style="padding:10px">العمولة</th><th style="padding:10px">الحالة</th><th style="padding:10px">إجراءات</th>
+              </tr></thead>
+              <tbody id="repsTable"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -293,7 +327,7 @@
   <div class="toast-wrap" id="toastWrap"></div>
 
   <script>
-    const state = { settings: { storeName: 'روز أونلاين', whatsapp: {} }, messages: [], selectedPhone: null, poller: null, fastPoller: null };
+    const state = { settings: { storeName: 'روز أونلاين', whatsapp: {} }, messages: [], reps: [], selectedPhone: null, poller: null, fastPoller: null };
 
     function esc(s){ return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
     function fmtTime(iso){ if(!iso) return ''; const d=new Date(iso); return isNaN(d)?'':d.toLocaleTimeString('ar-JO',{hour:'2-digit',minute:'2-digit'}); }
@@ -455,14 +489,86 @@
       body.innerHTML=html; body.scrollTop=body.scrollHeight;
     }
 
+    function renderReps(){
+      const table=document.getElementById('repsTable');
+      document.getElementById('repsCount').textContent=state.reps.length+' مندوبة';
+      if(!table) return;
+      if(!state.reps.length){
+        table.innerHTML='<tr><td colspan="5" style="padding:18px;text-align:center;color:var(--muted)">لا توجد مندوبات بعد</td></tr>';
+        return;
+      }
+      table.innerHTML=state.reps.map(rep=>`
+        <tr style="border-bottom:1px solid var(--line2)">
+          <td style="padding:10px;font-weight:700">${esc(rep.name)}</td>
+          <td style="padding:10px">${esc(rep.phone||'—')}</td>
+          <td style="padding:10px">${esc(rep.commission||0)}</td>
+          <td style="padding:10px"><span class="badge ${rep.active?'b-ok':'b-off'}"><span class="badge-dot"></span>${rep.active?'نشطة':'موقوفة'}</span></td>
+          <td style="padding:10px;display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn btn-secondary btn-sm" type="button" onclick="editRep('${esc(rep.id)}')">تعديل</button>
+            <button class="btn ${rep.active?'btn-danger':'btn-secondary'} btn-sm" type="button" onclick="toggleRep('${esc(rep.id)}')">${rep.active?'إيقاف':'تفعيل'}</button>
+            <button class="btn btn-danger btn-sm" type="button" onclick="deleteRep('${esc(rep.id)}')">حذف</button>
+          </td>
+        </tr>`).join('');
+    }
+
+    function resetRepForm(){
+      document.getElementById('repForm').reset();
+      document.getElementById('repId').value='';
+      document.getElementById('repSubmit').textContent='إضافة مندوبة';
+    }
+
+    function editRep(id){
+      const rep=state.reps.find(r=>r.id===id);
+      if(!rep) return;
+      document.getElementById('repId').value=rep.id;
+      document.getElementById('repName').value=rep.name||'';
+      document.getElementById('repPhone').value=rep.phone||'';
+      document.getElementById('repCommission').value=rep.commission||0;
+      document.getElementById('repNotes').value=rep.notes||'';
+      document.getElementById('repSubmit').textContent='حفظ التعديلات';
+    }
+
+    async function saveRep(event){
+      event.preventDefault();
+      const id=document.getElementById('repId').value;
+      const payload={
+        name:document.getElementById('repName').value.trim(),
+        phone:document.getElementById('repPhone').value.trim(),
+        commission:Number(document.getElementById('repCommission').value||0),
+        notes:document.getElementById('repNotes').value.trim()
+      };
+      try{
+        await api(id?'/api/reps/'+encodeURIComponent(id):'/api/reps',{method:id?'PUT':'POST',body:JSON.stringify(payload)});
+        resetRepForm(); await loadData(); toast(id?'تم تعديل المندوبة':'تمت إضافة المندوبة');
+      }catch(e){ toast(e.message,'error'); }
+    }
+
+    async function toggleRep(id){
+      const rep=state.reps.find(r=>r.id===id);
+      if(!rep) return;
+      try{
+        await api('/api/reps/'+encodeURIComponent(id),{method:'PUT',body:JSON.stringify({active:!rep.active})});
+        await loadData(); toast(rep.active?'تم إيقاف المندوبة':'تم تفعيل المندوبة');
+      }catch(e){ toast(e.message,'error'); }
+    }
+
+    async function deleteRep(id){
+      if(!confirm('هل تريد حذف المندوبة؟')) return;
+      try{
+        await api('/api/reps/'+encodeURIComponent(id),{method:'DELETE'});
+        await loadData(); toast('تم حذف المندوبة');
+      }catch(e){ toast(e.message,'error'); }
+    }
+
     async function loadData(){
       const data=await api('/api/bootstrap');
       state.settings=data.settings||state.settings;
       state.messages=(data.messages||[]).slice().sort((a,b)=> new Date(b.created)-new Date(a.created));
+      state.reps=data.reps||[];
       const storeName=(state.settings.storeName||'روز أونلاين').trim();
       document.getElementById('storeNamePill').textContent=storeName;
       document.title=storeName+' - واتساب';
-      renderStats(); renderConversations(); renderChat(); renderHealth(state.settings.whatsapp||{});
+      renderStats(); renderConversations(); renderChat(); renderHealth(state.settings.whatsapp||{}); renderReps();
       document.getElementById('lastRefresh').textContent='آخر تحديث: '+new Date().toLocaleString('ar-JO');
     }
 
