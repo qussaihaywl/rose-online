@@ -148,11 +148,12 @@
           <span class="badge b-warn" id="ordersCount">0 طلب</span>
         </div>
         <div class="card-body">
-          <form id="orderForm" onsubmit="saveOrder(event)" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px">
+          <form id="orderForm" onsubmit="saveOrder(event)" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:18px">
             <input type="hidden" id="orderId" />
             <input class="field" id="orderCustomerName" placeholder="اسم الزبون" required />
             <input class="field" id="orderCustomerPhone" placeholder="رقم هاتف الزبون" />
-            <input class="field" id="orderCustomerAddress" placeholder="عنوان الزبون" />
+            <input class="field" id="orderGovernorate" placeholder="المحافظة" />
+            <input class="field" id="orderCustomerAddress" placeholder="العنوان" />
             <select class="field" id="orderRep"><option value="">بدون مندوبة</option></select>
             <select class="field" id="orderSource">
               <option value="واتساب">واتساب</option><option value="فيسبوك">فيسبوك</option><option value="صفحة">صفحة</option><option value="مندوبة">مندوبة</option>
@@ -160,9 +161,18 @@
             <select class="field" id="orderStatus">
               <option value="جديد">جديد</option><option value="قيد التجهيز">قيد التجهيز</option><option value="تم الشحن">تم الشحن</option><option value="تم التسليم">تم التسليم</option><option value="ملغي">ملغي</option>
             </select>
+            <input class="field" id="orderItemName" placeholder="الطلب / المنتج" />
+            <input class="field" id="orderColor" placeholder="اللون" />
+            <input class="field" id="orderWeight" placeholder="الوزن" />
+            <input class="field" id="orderSize" placeholder="الحجم" />
             <input class="field" id="orderQty" type="number" min="1" step="1" value="1" placeholder="الكمية" />
+            <input class="field" id="orderSell" type="number" min="0" step="0.01" value="0" placeholder="السعر" />
+            <input class="field" id="orderDeliveryFee" type="number" min="0" step="0.01" value="0" placeholder="التوصيل" />
+            <input class="field" id="orderCompanyCommission" type="number" min="0" step="0.01" value="0" placeholder="عمولة الشركة" />
+            <input class="field" id="orderRepCommission" type="number" min="0" step="0.01" value="0" placeholder="عمولة المندوبة" />
             <input class="field" id="orderCost" type="number" min="0" step="0.01" value="0" placeholder="سعر التكلفة" />
-            <input class="field" id="orderSell" type="number" min="0" step="0.01" value="0" placeholder="سعر البيع" />
+            <input class="field" id="orderDate" type="date" aria-label="تاريخ الطلب" />
+            <input class="field" id="orderDeliveryDate" type="date" aria-label="موعد التسليم" />
             <input class="field" id="orderNotes" placeholder="ملاحظات الطلب" style="grid-column:1/-1" />
             <div style="display:flex;gap:8px;grid-column:1/-1">
               <button class="btn btn-primary" type="submit" id="orderSubmit">إضافة طلب</button>
@@ -172,7 +182,7 @@
           <div style="overflow-x:auto">
             <table style="width:100%;border-collapse:collapse">
               <thead><tr style="text-align:right;border-bottom:1px solid var(--line)">
-                <th style="padding:10px">الزبون</th><th style="padding:10px">الهاتف</th><th style="padding:10px">المندوبة</th><th style="padding:10px">الإجمالي</th><th style="padding:10px">الحالة</th><th style="padding:10px">إجراءات</th>
+                <th style="padding:10px">تاريخ الطلب</th><th style="padding:10px">الزبون</th><th style="padding:10px">الهاتف</th><th style="padding:10px">الطلب</th><th style="padding:10px">المندوبة</th><th style="padding:10px">الإجمالي</th><th style="padding:10px">الحالة</th><th style="padding:10px">إجراءات</th>
               </tr></thead>
               <tbody id="ordersTable"></tbody>
             </table>
@@ -191,7 +201,7 @@
           <form id="repForm" onsubmit="saveRep(event)" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:18px">
             <input type="hidden" id="repId" />
             <input class="field" id="repName" placeholder="اسم المندوبة" required />
-            <input class="field" id="repPhone" placeholder="رقم الهاتف" />
+            <input class="field" id="repPhone" placeholder="رقم واتساب المندوبة" />
             <input class="field" id="repCommission" type="number" min="0" step="0.01" placeholder="نسبة العمولة" />
             <input class="field" id="repNotes" placeholder="ملاحظات" />
             <div style="display:flex;gap:8px;grid-column:1/-1">
@@ -202,7 +212,7 @@
           <div style="overflow-x:auto">
             <table style="width:100%;border-collapse:collapse">
               <thead><tr style="text-align:right;border-bottom:1px solid var(--line)">
-                <th style="padding:10px">الاسم</th><th style="padding:10px">الهاتف</th><th style="padding:10px">العمولة</th><th style="padding:10px">الحالة</th><th style="padding:10px">إجراءات</th>
+                <th style="padding:10px">الاسم</th><th style="padding:10px">واتساب</th><th style="padding:10px">العمولة</th><th style="padding:10px">الحالة</th><th style="padding:10px">إجراءات</th>
               </tr></thead>
               <tbody id="repsTable"></tbody>
             </table>
@@ -539,14 +549,16 @@
       if(!table) return;
       document.getElementById('ordersCount').textContent=state.orders.length+' طلب';
       if(!state.orders.length){
-        table.innerHTML='<tr><td colspan="6" style="padding:18px;text-align:center;color:var(--muted)">لا توجد طلبات بعد</td></tr>';
+        table.innerHTML='<tr><td colspan="8" style="padding:18px;text-align:center;color:var(--muted)">لا توجد طلبات بعد</td></tr>';
         return;
       }
       table.innerHTML=state.orders.map(order=>{
         const rep=state.reps.find(r=>r.id===order.repId);
         return `<tr style="border-bottom:1px solid var(--line2)">
+          <td style="padding:10px">${esc(order.orderDate||'—')}</td>
           <td style="padding:10px;font-weight:700">${esc(order.customerName||'—')}</td>
           <td style="padding:10px">${esc(order.customerPhone||'—')}</td>
+          <td style="padding:10px">${esc(order.itemName||'—')}</td>
           <td style="padding:10px">${esc(rep?.name||'—')}</td>
           <td style="padding:10px">${esc(order.total||0)} دينار</td>
           <td style="padding:10px"><span class="badge ${order.status==='ملغي'?'b-off':(order.status==='تم التسليم'?'b-ok':'b-warn')}">${esc(order.status)}</span></td>
@@ -564,6 +576,12 @@
       document.getElementById('orderQty').value='1';
       document.getElementById('orderCost').value='0';
       document.getElementById('orderSell').value='0';
+      document.getElementById('orderDeliveryFee').value='0';
+      document.getElementById('orderCompanyCommission').value='0';
+      document.getElementById('orderRepCommission').value='0';
+      const today = new Date();
+      today.setMinutes(today.getMinutes()-today.getTimezoneOffset());
+      document.getElementById('orderDate').value=today.toISOString().slice(0,10);
       document.getElementById('orderSubmit').textContent='إضافة طلب';
     }
 
@@ -573,13 +591,23 @@
       document.getElementById('orderId').value=order.id;
       document.getElementById('orderCustomerName').value=order.customerName||'';
       document.getElementById('orderCustomerPhone').value=order.customerPhone||'';
+      document.getElementById('orderGovernorate').value=order.governorate||'';
       document.getElementById('orderCustomerAddress').value=order.customerAddress||'';
       document.getElementById('orderRep').value=order.repId||'';
       document.getElementById('orderSource').value=order.source||'واتساب';
       document.getElementById('orderStatus').value=order.status||'جديد';
+      document.getElementById('orderItemName').value=order.itemName||'';
+      document.getElementById('orderColor').value=order.color||'';
+      document.getElementById('orderWeight').value=order.weight||'';
+      document.getElementById('orderSize').value=order.size||'';
       document.getElementById('orderQty').value=order.qty||1;
       document.getElementById('orderCost').value=order.costPrice||0;
       document.getElementById('orderSell').value=order.sellPrice||0;
+      document.getElementById('orderDeliveryFee').value=order.deliveryFee||0;
+      document.getElementById('orderCompanyCommission').value=order.companyCommission||0;
+      document.getElementById('orderRepCommission').value=order.repCommission||0;
+      document.getElementById('orderDate').value=order.orderDate||'';
+      document.getElementById('orderDeliveryDate').value=order.deliveryDate||'';
       document.getElementById('orderNotes').value=order.notes||'';
       document.getElementById('orderSubmit').textContent='حفظ التعديلات';
       switchTab('orders', document.querySelector('[data-tab="orders"]'));
@@ -593,11 +621,21 @@
         repId:document.getElementById('orderRep').value,
         customerName:document.getElementById('orderCustomerName').value.trim(),
         customerPhone:document.getElementById('orderCustomerPhone').value.trim(),
+        governorate:document.getElementById('orderGovernorate').value.trim(),
         customerAddress:document.getElementById('orderCustomerAddress').value.trim(),
+        itemName:document.getElementById('orderItemName').value.trim(),
+        color:document.getElementById('orderColor').value.trim(),
+        weight:document.getElementById('orderWeight').value.trim(),
+        size:document.getElementById('orderSize').value.trim(),
         qty:Number(document.getElementById('orderQty').value||1),
         costPrice:Number(document.getElementById('orderCost').value||0),
         sellPrice:Number(document.getElementById('orderSell').value||0),
+        deliveryFee:Number(document.getElementById('orderDeliveryFee').value||0),
+        companyCommission:Number(document.getElementById('orderCompanyCommission').value||0),
+        repCommission:Number(document.getElementById('orderRepCommission').value||0),
         status:document.getElementById('orderStatus').value,
+        orderDate:document.getElementById('orderDate').value,
+        deliveryDate:document.getElementById('orderDeliveryDate').value,
         notes:document.getElementById('orderNotes').value.trim()
       };
       try{
@@ -787,6 +825,7 @@
 
     (async function init(){
       try{
+        resetOrderForm();
         await loadData();
         const wa = state.settings.whatsapp || {};
         if (!wa.connected && (wa.status === 'qr' || wa.status === 'connecting')) startFastPolling();

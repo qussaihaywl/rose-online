@@ -66,14 +66,25 @@ CREATE TABLE IF NOT EXISTS orders (
   rep_id TEXT DEFAULT '',
   customer_name TEXT DEFAULT '',
   customer_phone TEXT DEFAULT '',
+  governorate TEXT DEFAULT '',
   customer_address TEXT DEFAULT '',
+  item_name TEXT DEFAULT '',
+  color TEXT DEFAULT '',
+  weight TEXT DEFAULT '',
+  size TEXT DEFAULT '',
   qty REAL DEFAULT 1,
   cost_price REAL DEFAULT 0,
   sell_price REAL DEFAULT 0,
+  delivery_fee REAL DEFAULT 0,
+  company_commission REAL DEFAULT 0,
+  rep_commission REAL DEFAULT 0,
   total REAL DEFAULT 0,
   profit REAL DEFAULT 0,
   status TEXT DEFAULT 'جديد',
   notes TEXT DEFAULT '',
+  order_date TEXT DEFAULT '',
+  delivery_date TEXT DEFAULT '',
+  message_id TEXT DEFAULT '',
   FOREIGN KEY (merchant_id) REFERENCES merchants(id) ON DELETE SET NULL,
   FOREIGN KEY (product_id) REFERENCES products(id) ON DELETE SET NULL,
   FOREIGN KEY (rep_id) REFERENCES reps(id) ON DELETE SET NULL
@@ -101,6 +112,38 @@ const repColumns = db.prepare("PRAGMA table_info(reps)").all();
 if (!repColumns.some(column => column.name === 'active')) {
   db.exec("ALTER TABLE reps ADD COLUMN active INTEGER NOT NULL DEFAULT 1");
 }
+
+const orderColumnDefinitions = {
+  governorate: "TEXT NOT NULL DEFAULT ''",
+  item_name: "TEXT NOT NULL DEFAULT ''",
+  color: "TEXT NOT NULL DEFAULT ''",
+  weight: "TEXT NOT NULL DEFAULT ''",
+  size: "TEXT NOT NULL DEFAULT ''",
+  delivery_fee: 'REAL NOT NULL DEFAULT 0',
+  company_commission: 'REAL NOT NULL DEFAULT 0',
+  rep_commission: 'REAL NOT NULL DEFAULT 0',
+  order_date: "TEXT NOT NULL DEFAULT ''",
+  delivery_date: "TEXT NOT NULL DEFAULT ''",
+  message_id: "TEXT NOT NULL DEFAULT ''"
+};
+const orderColumns = new Set(db.prepare('PRAGMA table_info(orders)').all().map(column => column.name));
+for (const [name, definition] of Object.entries(orderColumnDefinitions)) {
+  if (!orderColumns.has(name)) db.exec(`ALTER TABLE orders ADD COLUMN ${name} ${definition}`);
+}
+db.exec(`
+UPDATE orders SET order_date=substr(created_at,1,10)
+WHERE order_date='' AND created_at<>'';
+CREATE INDEX IF NOT EXISTS idx_orders_rep_id ON orders(rep_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_message_id
+  ON orders(message_id) WHERE message_id<>'';
+CREATE INDEX IF NOT EXISTS idx_messages_rep_id ON messages(rep_id);
+CREATE VIEW IF NOT EXISTS order_details AS
+  SELECT orders.*, reps.name AS rep_name, reps.phone AS rep_whatsapp,
+         messages.sender_phone AS whatsapp_sender_phone, messages.body AS whatsapp_message
+  FROM orders
+  LEFT JOIN reps ON reps.id=orders.rep_id
+  LEFT JOIN messages ON messages.id=orders.message_id;
+`);
 
 const defaultSettings = {
   storeName: 'روز أونلاين',
@@ -553,6 +596,17 @@ function normalizeOrderInput(b, existing=null) {
   const sellPrice = b.sellPrice !== undefined && b.sellPrice !== '' ? num(b.sellPrice, 0) : (existing ? existing.sell_price : (costPrice + s.markupNum));
   const total = sellPrice * qty;
   const profit = (sellPrice - costPrice) * qty;
+  const textField = (camel, snake, column) => {
+    const value = b[camel] !== undefined ? b[camel] : b[snake];
+    return clean(value === undefined ? (existing ? existing[column] : '') : value);
+  };
+  const numberField = (camel, snake, column) => {
+    const value = b[camel] !== undefined ? b[camel] : b[snake];
+    return value === undefined || value === ''
+      ? (existing ? num(existing[column], 0) : 0)
+      : num(value, 0);
+  };
+  const orderDate = textField('orderDate', 'order_date', 'order_date') || (existing ? existing.order_date : nowISO().slice(0,10));
   return {
     source: clean(b.source) || (existing ? existing.source : 'واتساب'),
     source_detail: clean(b.sourceDetail ?? b.source_detail) || (existing ? existing.source_detail : ''),
@@ -561,11 +615,102 @@ function normalizeOrderInput(b, existing=null) {
     rep_id: clean(b.repId ?? b.rep_id) || (existing ? existing.rep_id : ''),
     customer_name: clean(b.customerName ?? b.customer_name),
     customer_phone: clean(b.customerPhone ?? b.customer_phone),
+    governorate: textField('governorate', 'governorate', 'governorate'),
     customer_address: clean(b.customerAddress ?? b.customer_address),
+    item_name: textField('itemName', 'item_name', 'item_name'),
+    color: textField('color', 'color', 'color'),
+    weight: textField('weight', 'weight', 'weight'),
+    size: textField('size', 'size', 'size'),
     qty, cost_price: costPrice, sell_price: sellPrice, total, profit,
+    delivery_fee: numberField('deliveryFee', 'delivery_fee', 'delivery_fee'),
+    company_commission: numberField('companyCommission', 'company_commission', 'company_commission'),
+    rep_commission: numberField('repCommission', 'rep_commission', 'rep_commission'),
     status: clean(b.status) || (existing ? existing.status : 'جديد'),
-    notes: clean(b.notes)
+    notes: textField('notes', 'notes', 'notes'),
+    order_date: orderDate,
+    delivery_date: textField('deliveryDate', 'delivery_date', 'delivery_date'),
+    message_id: textField('messageId', 'message_id', 'message_id')
   };
+}
+
+function normalizeOrderLabel(value) {
+  return String(value || '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/[ى]/g, 'ي')
+    .replace(/[ة]/g, 'ه')
+    .replace(/[^\u0600-\u06FFa-zA-Z0-9]+/g, ' ')
+    .trim();
+}
+
+function parseOrderAmount(value) {
+  const westernDigits = String(value || '').replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)));
+  const numeric = westernDigits.replace(/[٫]/g, '.').replace(/,/g, '.').replace(/[^\d.-]/g, '');
+  return num(numeric, 0);
+}
+
+function parseOrderDate(value) {
+  const text = clean(value);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+  const dayFirst = text.match(/^(\d{1,2})[/. -](\d{1,2})[/. -](\d{4})$/);
+  if (dayFirst) return `${dayFirst[3]}-${dayFirst[2].padStart(2,'0')}-${dayFirst[1].padStart(2,'0')}`;
+  return text;
+}
+
+function parseOrderTemplate(body) {
+  const labels = new Map([
+    ['اسم الزبون', 'customer_name'], ['الاسم الزبون', 'customer_name'],
+    ['رقم الزبون', 'customer_phone'],
+    ['المحافظه', 'governorate'], ['العنوان', 'customer_address'],
+    ['السعر', 'sell_price'], ['التوصيل', 'delivery_fee'],
+    ['عموله الشركه', 'company_commission'], ['عموله المندوبه', 'rep_commission'],
+    ['اسم المندوبه', 'rep_name'], ['طلب', 'item_name'], ['الطلب', 'item_name'],
+    ['الون', 'color'], ['اللون', 'color'], ['الوزن', 'weight'], ['الحجم', 'size'],
+    ['تاريخ الطلب', 'order_date'], ['ملاحظات الطلب', 'notes'], ['موعد التسليم', 'delivery_date']
+  ]);
+  const parsed = {};
+  let pendingField = '';
+  for (const rawLine of String(body || '').split(/\r?\n/)) {
+    const line = rawLine.replace(/^[^0-9A-Za-z\u0600-\u06FF]+/u, '').trim();
+    if (!line) continue;
+    const separator = line.search(/[:：/]/u);
+    const label = normalizeOrderLabel(separator >= 0 ? line.slice(0, separator) : line);
+    const field = labels.get(label);
+    if (field) {
+      const value = separator >= 0 ? clean(line.slice(separator + 1)) : '';
+      if (value) parsed[field] = field === 'order_date' || field === 'delivery_date'
+        ? parseOrderDate(value)
+        : (field === 'sell_price' || field === 'delivery_fee' || field === 'company_commission' || field === 'rep_commission'
+          ? parseOrderAmount(value)
+          : value);
+      pendingField = value ? '' : field;
+      continue;
+    }
+    if (pendingField) {
+      parsed[pendingField] = pendingField === 'order_date' || pendingField === 'delivery_date'
+        ? parseOrderDate(line)
+        : (pendingField === 'sell_price' || pendingField === 'delivery_fee' || pendingField === 'company_commission' || pendingField === 'rep_commission'
+          ? parseOrderAmount(line)
+          : line);
+      pendingField = '';
+    }
+  }
+  return parsed;
+}
+
+function insertOrderRow(id, createdAt, order) {
+  db.prepare(`INSERT INTO orders (
+    id,created_at,source,source_detail,merchant_id,product_id,rep_id,
+    customer_name,customer_phone,governorate,customer_address,item_name,color,weight,size,
+    qty,cost_price,sell_price,delivery_fee,company_commission,rep_commission,total,profit,
+    status,notes,order_date,delivery_date,message_id
+  ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(
+      id, createdAt, order.source, order.source_detail, order.merchant_id, order.product_id, order.rep_id,
+      order.customer_name, order.customer_phone, order.governorate, order.customer_address, order.item_name,
+      order.color, order.weight, order.size, order.qty, order.cost_price, order.sell_price, order.delivery_fee,
+      order.company_commission, order.rep_commission, order.total, order.profit, order.status, order.notes,
+      order.order_date, order.delivery_date, order.message_id
+    );
 }
 
 function shapeOrderRow(r) {
@@ -580,14 +725,25 @@ function shapeOrderRow(r) {
     repId: r.rep_id,
     customerName: r.customer_name,
     customerPhone: r.customer_phone,
+    governorate: r.governorate,
     customerAddress: r.customer_address,
+    itemName: r.item_name,
+    color: r.color,
+    weight: r.weight,
+    size: r.size,
     qty: r.qty,
     costPrice: r.cost_price,
     sellPrice: r.sell_price,
+    deliveryFee: r.delivery_fee,
+    companyCommission: r.company_commission,
+    repCommission: r.rep_commission,
     total: r.total,
     profit: r.profit,
     status: r.status,
-    notes: r.notes
+    notes: r.notes,
+    orderDate: r.order_date,
+    deliveryDate: r.delivery_date,
+    messageId: r.message_id || ''
   };
 }
 function shapeProductRow(r){
@@ -600,7 +756,8 @@ function shapeRepRow(r){
   return { id:r.id, name:r.name, phone:r.phone, commission:r.commission, notes:r.notes, active:r.active !== 0, created:r.created_at };
 }
 function shapeMessageRow(r){
-  return { id:r.id, channel:r.channel, direction:r.direction, externalId:r.external_id, senderName:r.sender_name, senderPhone:r.sender_phone, body:r.body, status:r.status, repId:r.rep_id || '', created:r.created_at };
+  const repId = r.rep_id || (r.direction === 'in' ? findRepByPhone(r.sender_phone)?.id : '') || '';
+  return { id:r.id, channel:r.channel, direction:r.direction, externalId:r.external_id, senderName:r.sender_name, senderPhone:r.sender_phone, body:r.body, status:r.status, repId, created:r.created_at };
 }
 
 async function handleWhatsAppWebhookPost(body) {
@@ -621,9 +778,10 @@ async function handleWhatsAppWebhookPost(body) {
           else if (msg.type === 'button') text = msg.button?.text || '';
           else if (msg.type === 'interactive') text = msg.interactive?.button_reply?.title || msg.interactive?.list_reply?.title || '';
           else text = '[' + (msg.type || 'message') + ']';
-          db.prepare(`INSERT INTO messages (id,channel,direction,external_id,sender_name,sender_phone,body,status,raw_json,created_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?)`)
-            .run(uid('msg'), 'whatsapp', 'in', clean(msg.id), clean(name), clean(msg.from), clean(text), 'received', JSON.stringify(msg), nowISO());
+          const rep = findRepByPhone(msg.from);
+          db.prepare(`INSERT INTO messages (id,channel,direction,external_id,sender_name,sender_phone,body,status,raw_json,rep_id,created_at)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+            .run(uid('msg'), 'whatsapp', 'in', clean(msg.id), clean(name), clean(msg.from), clean(text), 'received', JSON.stringify(msg), rep?.id || '', nowISO());
         }
         const statuses = Array.isArray(value.statuses) ? value.statuses : [];
         for (const st of statuses) {
@@ -877,20 +1035,34 @@ const server = http.createServer(async (req, res) => {
       if (message.direction !== 'in') return sendJSON(res,400,{ok:false,error:'يمكن تحويل الرسائل الواردة فقط إلى طلب'});
       const rep = message.rep_id ? db.prepare('SELECT * FROM reps WHERE id=? AND active=1').get(message.rep_id) : findRepByPhone(message.sender_phone);
       if (!rep) return sendJSON(res,400,{ok:false,error:'المرسل غير مسجل كمندوبة نشطة'});
-      const existingOrder = db.prepare('SELECT id FROM orders WHERE rep_id=? AND source_detail=? LIMIT 1').get(rep.id, clean(message.body));
+      const existingOrder = db.prepare('SELECT id FROM orders WHERE message_id=?').get(message.id);
       if (existingOrder) return sendJSON(res,200,{ok:true,item:shapeOrderRow(db.prepare('SELECT * FROM orders WHERE id=?').get(existingOrder.id)),duplicate:true});
-      const customerName = clean(b.customerName) || clean(message.sender_name) || 'طلب من مندوبة';
-      const customerPhone = clean(b.customerPhone);
-      const customerAddress = clean(b.customerAddress);
-      const qty = Math.max(1, num(b.qty,1));
-      const costPrice = num(b.costPrice,0);
-      const sellPrice = num(b.sellPrice, costPrice);
-      const total = sellPrice * qty;
-      const profit = (sellPrice - costPrice) * qty;
+      const parsed = parseOrderTemplate(message.body);
+      const order = normalizeOrderInput({
+        source: 'مندوبة',
+        sourceDetail: message.body,
+        repId: rep.id,
+        customerName: clean(b.customerName) || parsed.customer_name || '',
+        customerPhone: clean(b.customerPhone) || parsed.customer_phone || '',
+        governorate: clean(b.governorate) || parsed.governorate || '',
+        customerAddress: clean(b.customerAddress) || parsed.customer_address || '',
+        itemName: clean(b.itemName) || parsed.item_name || '',
+        color: clean(b.color) || parsed.color || '',
+        weight: clean(b.weight) || parsed.weight || '',
+        size: clean(b.size) || parsed.size || '',
+        costPrice: num(b.costPrice,0),
+        sellPrice: b.sellPrice !== undefined ? b.sellPrice : (parsed.sell_price !== undefined ? parsed.sell_price : 0),
+        deliveryFee: b.deliveryFee !== undefined ? b.deliveryFee : (parsed.delivery_fee || 0),
+        companyCommission: b.companyCommission !== undefined ? b.companyCommission : (parsed.company_commission || 0),
+        repCommission: b.repCommission !== undefined ? b.repCommission : (parsed.rep_commission || 0),
+        orderDate: parsed.order_date || nowISO().slice(0,10),
+        deliveryDate: parsed.delivery_date || '',
+        notes: clean(b.notes) || parsed.notes || '',
+        messageId: message.id,
+        qty: num(b.qty,1)
+      }, null);
       const id = uid('o');
-      db.prepare(`INSERT INTO orders (id,created_at,source,source_detail,merchant_id,product_id,rep_id,customer_name,customer_phone,customer_address,qty,cost_price,sell_price,total,profit,status,notes)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .run(id, nowISO(), 'مندوبة', clean(message.body), '', '', rep.id, customerName, customerPhone, customerAddress, qty, costPrice, sellPrice, total, profit, 'جديد', `طلب من مندوبة ${rep.name}\n${clean(message.body)}`);
+      insertOrderRow(id, nowISO(), order);
       return sendJSON(res,200,{ok:true,item:shapeOrderRow(db.prepare('SELECT * FROM orders WHERE id=?').get(id))});
     } catch(e){ return sendJSON(res,400,{ok:false,error:e.message}); }
   }
@@ -905,9 +1077,7 @@ const server = http.createServer(async (req, res) => {
       }
       const id = uid('o');
       const created_at = nowISO();
-      db.prepare(`INSERT INTO orders (id,created_at,source,source_detail,merchant_id,product_id,rep_id,customer_name,customer_phone,customer_address,qty,cost_price,sell_price,total,profit,status,notes)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .run(id, created_at, o.source, o.source_detail, o.merchant_id, o.product_id, o.rep_id, o.customer_name, o.customer_phone, o.customer_address, o.qty, o.cost_price, o.sell_price, o.total, o.profit, o.status, o.notes);
+      insertOrderRow(id, created_at, o);
       return sendJSON(res, 200, { ok:true, item: shapeOrderRow(db.prepare('SELECT * FROM orders WHERE id=?').get(id)) });
     } catch(e){ return sendJSON(res,400,{ok:false,error:e.message}); }
   }
@@ -922,8 +1092,8 @@ const server = http.createServer(async (req, res) => {
         const rep = db.prepare('SELECT active FROM reps WHERE id=?').get(o.rep_id);
         if (!rep || rep.active === 0) return sendJSON(res,400,{ok:false,error:'لا يمكن اختيار مندوبة موقوفة'});
       }
-      db.prepare(`UPDATE orders SET source=?,source_detail=?,merchant_id=?,product_id=?,rep_id=?,customer_name=?,customer_phone=?,customer_address=?,qty=?,cost_price=?,sell_price=?,total=?,profit=?,status=?,notes=? WHERE id=?`)
-        .run(o.source,o.source_detail,o.merchant_id,o.product_id,o.rep_id,o.customer_name,o.customer_phone,o.customer_address,o.qty,o.cost_price,o.sell_price,o.total,o.profit,o.status,o.notes,id);
+      db.prepare(`UPDATE orders SET source=?,source_detail=?,merchant_id=?,product_id=?,rep_id=?,customer_name=?,customer_phone=?,governorate=?,customer_address=?,item_name=?,color=?,weight=?,size=?,qty=?,cost_price=?,sell_price=?,delivery_fee=?,company_commission=?,rep_commission=?,total=?,profit=?,status=?,notes=?,order_date=?,delivery_date=? WHERE id=?`)
+        .run(o.source,o.source_detail,o.merchant_id,o.product_id,o.rep_id,o.customer_name,o.customer_phone,o.governorate,o.customer_address,o.item_name,o.color,o.weight,o.size,o.qty,o.cost_price,o.sell_price,o.delivery_fee,o.company_commission,o.rep_commission,o.total,o.profit,o.status,o.notes,o.order_date,o.delivery_date,id);
       return sendJSON(res,200,{ok:true, item: shapeOrderRow(db.prepare('SELECT * FROM orders WHERE id=?').get(id)) });
     } catch(e){ return sendJSON(res,400,{ok:false,error:e.message}); }
   }
