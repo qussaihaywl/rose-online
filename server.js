@@ -13,6 +13,7 @@ const {
 } = require('@whiskeysockets/baileys');
 
 const PORT = process.env.PORT || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
 const DB_FILE = process.env.ROSE_DB_FILE
   ? path.resolve(process.env.ROSE_DB_FILE)
   : path.join(__dirname, 'rose.db');
@@ -1099,7 +1100,7 @@ function startWAKeepAlive() {
   }, 30000);
 }
 
-server.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, HOST, () => {
   console.log(`Rose Online running on http://localhost:${PORT}`);
   console.log('Database:', DB_FILE);
   const s = getSettings();
