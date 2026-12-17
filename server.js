@@ -13,7 +13,9 @@ const {
 } = require('@whiskeysockets/baileys');
 
 const PORT = process.env.PORT || 3000;
-const DB_FILE = path.join(__dirname, 'rose.db');
+const DB_FILE = process.env.ROSE_DB_FILE
+  ? path.resolve(process.env.ROSE_DB_FILE)
+  : path.join(__dirname, 'rose.db');
 const WA_AUTH_DIR = process.env.WA_AUTH_DIR
   ? path.resolve(process.env.WA_AUTH_DIR)
   : (process.platform !== 'win32' && fs.existsSync('/var/data')
