@@ -73,6 +73,38 @@
     .bubble-row{display:flex;margin-bottom:10px}.bubble-row.in{justify-content:flex-start}.bubble-row.out{justify-content:flex-end}.bubble{max-width:min(78%,680px);padding:12px 14px 10px;border-radius:16px;border:1px solid transparent;box-shadow:0 1px 2px rgba(31,26,29,.03)}.bubble-row.in .bubble{background:#fff;border-color:#ebe6e8;border-top-right-radius:6px}.bubble-row.out .bubble{background:#f8eef2;border-color:#efdde4;border-top-left-radius:6px}
     .bubble-meta{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:11px}.bubble-row.in .bubble-meta{color:#5a6fbf}.bubble-row.out .bubble-meta{color:var(--rose);justify-content:flex-end}.bubble-name{font-weight:700}.bubble-text{font-size:14px;color:#2d272a;line-height:1.8;white-space:pre-wrap;word-wrap:break-word}.bubble-foot{display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-top:8px;font-size:10px;color:#958d92}.status-pill{padding:2px 7px;border-radius:999px;background:rgba(255,255,255,.7);border:1px solid rgba(0,0,0,.04)}
     .composer{padding:16px 20px;border-top:1px solid var(--line);background:#fff;border-radius:0 0 var(--r) var(--r)}.composer-label{font-size:12px;font-weight:700;color:#5a5357;margin-bottom:10px;display:block}.composer-row{display:grid;grid-template-columns:220px minmax(0,1fr) auto;gap:10px;align-items:end}textarea.input{min-height:52px;max-height:160px;resize:vertical;line-height:1.7}.composer-hint{margin-top:10px;font-size:12px;color:var(--muted)}
+    .order-form{display:flex;flex-direction:column;gap:14px;margin-bottom:18px}
+    .order-form-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 16px;border:1px solid #ecdfe4;background:linear-gradient(180deg,#fffafb,#fcf6f8);border-radius:14px}
+    .order-form-top .mode{font-size:15px;font-weight:800;color:#3a2e33}
+    .order-form-top .mode-sub{font-size:12px;color:var(--muted);margin-top:4px}
+    .form-section{border:1px solid var(--line);border-radius:16px;background:#fff;overflow:hidden}
+    .form-section-head{padding:14px 16px;border-bottom:1px solid var(--line2);background:#fcfafa;display:flex;align-items:center;justify-content:space-between;gap:10px}
+    .form-section-title{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:800;color:#2f272a}
+    .form-section-title .n{width:24px;height:24px;border-radius:8px;background:var(--rose-soft);color:var(--rose);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:800}
+    .form-section-hint{font-size:12px;color:var(--muted)}
+    .form-section-body{padding:16px}
+    .order-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+    .order-grid.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .field-wrap{display:flex;flex-direction:column;gap:6px;min-width:0}
+    .field-wrap.span-2{grid-column:span 2}
+    .field-wrap.span-3{grid-column:span 3}
+    .field-wrap.span-4{grid-column:span 4}
+    .field-label{font-size:12px;font-weight:700;color:#5a5357}
+    .field-label .req{color:#d45a5a;margin-right:2px}
+    .field-hint{font-size:11px;color:#8a8287;line-height:1.7}
+    .order-summary{display:flex;gap:10px;flex-wrap:wrap;padding:12px 16px;border:1px solid #edf0f2;background:#fafcfc;border-radius:14px}
+    .order-summary .item{min-width:140px;padding:8px 10px;border-radius:10px;background:#fff;border:1px solid #edf0f2}
+    .order-summary .k{font-size:11px;color:var(--muted);margin-bottom:4px}
+    .order-summary .v{font-size:16px;font-weight:800;color:#2d272a}
+    .order-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px}
+    .orders-table{width:100%;border-collapse:collapse;min-width:860px}
+    .orders-table th,.orders-table td{padding:12px 10px;text-align:right;vertical-align:middle;border-bottom:1px solid var(--line2);font-size:13px}
+    .orders-table th{font-size:12px;color:#6f676c;font-weight:800;background:#fcfafa;white-space:nowrap}
+    .orders-table tr:hover td{background:#fdfafb}
+    .orders-empty{padding:28px 18px;text-align:center;color:var(--muted);font-size:13px;line-height:1.8}
+    @media (max-width:1100px){.order-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.field-wrap.span-3,.field-wrap.span-4{grid-column:span 2}}
+    @media (max-width:700px){.order-grid,.order-grid.cols-3{grid-template-columns:1fr}.field-wrap.span-2,.field-wrap.span-3,.field-wrap.span-4{grid-column:span 1}}
     .toast-wrap{position:fixed;bottom:20px;left:20px;z-index:1000;display:flex;flex-direction:column;gap:8px}.toast{background:#2d2528;color:#fff;padding:12px 16px;border-radius:12px;box-shadow:0 10px 24px rgba(0,0,0,.18);font-size:13px;font-weight:500;animation:toastIn .2s ease-out;max-width:340px}.toast.success{background:#2e8f62}.toast.error{background:#d45a5a}@keyframes toastIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
     .footer{margin:20px 4px 4px;color:#8a8287;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.footer strong{color:var(--rose)} code.inline{background:#f6f2f3;padding:1px 5px;border-radius:5px;font-family:Consolas,monospace;font-size:11px}
     @media (max-width:1200px){.grid-settings{grid-template-columns:1fr}.grid-chat{grid-template-columns:320px minmax(0,1fr)}} @media (max-width:980px){.stats{grid-template-columns:repeat(2,1fr)}.grid-chat{grid-template-columns:1fr}.conversations-card,.chat-card{min-height:auto}.chat-card{min-height:560px}.conversations-card{min-height:340px}} @media (max-width:700px){.shell{padding:16px}.title{font-size:26px}.form-grid,.health-grid,.composer-row{grid-template-columns:1fr}.header-actions{width:100%}.pill{width:100%;justify-content:center}.qr-box{width:100%;max-width:320px}}
@@ -145,46 +177,175 @@
     <section class="tab-panel" id="tab-orders">
       <div class="card">
         <div class="card-head">
-          <div><h2>إدارة الطلبات</h2><p>متابعة الطلبات المضافة يدويًا أو القادمة من رسائل المندوبات عبر واتساب.</p></div>
+          <div>
+            <h2>إدارة الطلبات</h2>
+            <p>أدخل بيانات الطلب بخطوات واضحة: الزبون، تفاصيل الطلب، ثم المبالغ والحالة.</p>
+          </div>
           <span class="badge b-warn" id="ordersCount">0 طلب</span>
         </div>
         <div class="card-body">
-          <form id="orderForm" onsubmit="saveOrder(event)" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:18px">
+          <form id="orderForm" class="order-form" onsubmit="saveOrder(event)">
             <input type="hidden" id="orderId" />
-            <input class="field" id="orderCustomerName" placeholder="اسم الزبون" required />
-            <input class="field" id="orderCustomerPhone" placeholder="رقم هاتف الزبون" />
-            <input class="field" id="orderGovernorate" placeholder="المحافظة" />
-            <input class="field" id="orderCustomerAddress" placeholder="العنوان" />
-            <select class="field" id="orderRep"><option value="">بدون مندوبة</option></select>
-            <select class="field" id="orderSource">
-              <option value="واتساب">واتساب</option><option value="فيسبوك">فيسبوك</option><option value="صفحة">صفحة</option><option value="مندوبة">مندوبة</option>
-            </select>
-            <select class="field" id="orderStatus">
-              <option value="جديد">جديد</option><option value="قيد التجهيز">قيد التجهيز</option><option value="تم الشحن">تم الشحن</option><option value="تم التسليم">تم التسليم</option><option value="ملغي">ملغي</option>
-            </select>
-            <input class="field" id="orderItemName" placeholder="الطلب / المنتج" />
-            <input class="field" id="orderColor" placeholder="اللون" />
-            <input class="field" id="orderWeight" placeholder="الوزن" />
-            <input class="field" id="orderSize" placeholder="الحجم" />
-            <input class="field" id="orderQty" type="number" min="1" step="1" value="1" placeholder="الكمية" />
-            <input class="field" id="orderSell" type="number" min="0" step="0.01" value="0" placeholder="السعر" />
-            <input class="field" id="orderDeliveryFee" type="number" min="0" step="0.01" value="0" placeholder="التوصيل" />
-            <input class="field" id="orderCompanyCommission" type="number" min="0" step="0.01" value="0" placeholder="عمولة الشركة" />
-            <input class="field" id="orderRepCommission" type="number" min="0" step="0.01" value="0" placeholder="عمولة المندوبة" />
-            <input class="field" id="orderCost" type="number" min="0" step="0.01" value="0" placeholder="سعر التكلفة" />
-            <input class="field" id="orderDate" type="date" aria-label="تاريخ الطلب" />
-            <input class="field" id="orderDeliveryDate" type="date" aria-label="موعد التسليم" />
-            <input class="field" id="orderNotes" placeholder="ملاحظات الطلب" style="grid-column:1/-1" />
-            <div style="display:flex;gap:8px;grid-column:1/-1">
-              <button class="btn btn-primary" type="submit" id="orderSubmit">إضافة طلب</button>
-              <button class="btn btn-secondary" type="button" onclick="resetOrderForm()">إلغاء التعديل</button>
+
+            <div class="order-form-top">
+              <div>
+                <div class="mode" id="orderFormMode">طلب جديد</div>
+                <div class="mode-sub" id="orderFormModeSub">املأ الحقول الأساسية ثم اضغط "حفظ الطلب". الحقول المطلوبة عليها علامة *.</div>
+              </div>
+              <div class="order-actions">
+                <button class="btn btn-primary" type="submit" id="orderSubmit">حفظ الطلب</button>
+                <button class="btn btn-secondary" type="button" onclick="resetOrderForm()">تفريغ النموذج</button>
+              </div>
+            </div>
+
+            <div class="form-section">
+              <div class="form-section-head">
+                <div class="form-section-title"><span class="n">1</span>بيانات الزبون</div>
+                <div class="form-section-hint">معلومات التواصل والتوصيل</div>
+              </div>
+              <div class="form-section-body">
+                <div class="order-grid">
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderCustomerName">اسم الزبون <span class="req">*</span></label>
+                    <input class="field" id="orderCustomerName" placeholder="مثال: أحمد محمد" required />
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderCustomerPhone">رقم هاتف الزبون</label>
+                    <input class="field" id="orderCustomerPhone" placeholder="مثال: 07xxxxxxxx" />
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderGovernorate">المحافظة</label>
+                    <input class="field" id="orderGovernorate" placeholder="مثال: عمّان" />
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderRep">المندوبة المسؤولة</label>
+                    <select class="field" id="orderRep"><option value="">بدون مندوبة</option></select>
+                  </div>
+                  <div class="field-wrap span-4">
+                    <label class="field-label" for="orderCustomerAddress">العنوان بالتفصيل</label>
+                    <input class="field" id="orderCustomerAddress" placeholder="المنطقة، الشارع، أقرب معلم..." />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-section">
+              <div class="form-section-head">
+                <div class="form-section-title"><span class="n">2</span>تفاصيل الطلب</div>
+                <div class="form-section-hint">ماذا طلب الزبون؟</div>
+              </div>
+              <div class="form-section-body">
+                <div class="order-grid">
+                  <div class="field-wrap span-2">
+                    <label class="field-label" for="orderItemName">اسم المنتج / الطلب</label>
+                    <input class="field" id="orderItemName" placeholder="مثال: فستان، عطر، طقم..." />
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderQty">الكمية</label>
+                    <input class="field" id="orderQty" type="number" min="1" step="1" value="1" oninput="updateOrderSummary()" />
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderSource">مصدر الطلب</label>
+                    <select class="field" id="orderSource">
+                      <option value="واتساب">واتساب</option>
+                      <option value="فيسبوك">فيسبوك</option>
+                      <option value="صفحة">صفحة</option>
+                      <option value="مندوبة">مندوبة</option>
+                      <option value="يدوي">يدوي</option>
+                    </select>
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderColor">اللون</label>
+                    <input class="field" id="orderColor" placeholder="اختياري" />
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderSize">المقاس</label>
+                    <input class="field" id="orderSize" placeholder="اختياري" />
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderWeight">الوزن</label>
+                    <input class="field" id="orderWeight" placeholder="اختياري" />
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderStatus">حالة الطلب</label>
+                    <select class="field" id="orderStatus">
+                      <option value="جديد">جديد</option>
+                      <option value="قيد التجهيز">قيد التجهيز</option>
+                      <option value="تم الشحن">تم الشحن</option>
+                      <option value="تم التسليم">تم التسليم</option>
+                      <option value="ملغي">ملغي</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-section">
+              <div class="form-section-head">
+                <div class="form-section-title"><span class="n">3</span>المبالغ والتواريخ</div>
+                <div class="form-section-hint">الأرقام بالدينار — الإجمالي يُحسب تلقائيًا</div>
+              </div>
+              <div class="form-section-body">
+                <div class="order-grid cols-3">
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderSell">سعر البيع (للقطعة)</label>
+                    <input class="field" id="orderSell" type="number" min="0" step="0.01" value="0" oninput="updateOrderSummary()" />
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderCost">سعر التكلفة (للقطعة)</label>
+                    <input class="field" id="orderCost" type="number" min="0" step="0.01" value="0" oninput="updateOrderSummary()" />
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderDeliveryFee">رسوم التوصيل</label>
+                    <input class="field" id="orderDeliveryFee" type="number" min="0" step="0.01" value="0" oninput="updateOrderSummary()" />
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderCompanyCommission">عمولة الشركة</label>
+                    <input class="field" id="orderCompanyCommission" type="number" min="0" step="0.01" value="0" oninput="updateOrderSummary()" />
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderRepCommission">عمولة المندوبة</label>
+                    <input class="field" id="orderRepCommission" type="number" min="0" step="0.01" value="0" oninput="updateOrderSummary()" />
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderDate">تاريخ الطلب</label>
+                    <input class="field" id="orderDate" type="date" />
+                  </div>
+                  <div class="field-wrap">
+                    <label class="field-label" for="orderDeliveryDate">موعد التسليم المتوقع</label>
+                    <input class="field" id="orderDeliveryDate" type="date" />
+                  </div>
+                  <div class="field-wrap span-2">
+                    <label class="field-label" for="orderNotes">ملاحظات</label>
+                    <input class="field" id="orderNotes" placeholder="أي ملاحظة إضافية على الطلب..." />
+                  </div>
+                </div>
+
+                <div class="order-summary" style="margin-top:14px">
+                  <div class="item"><div class="k">إجمالي البيع</div><div class="v" id="sumSell">0 د.أ</div></div>
+                  <div class="item"><div class="k">إجمالي التكلفة</div><div class="v" id="sumCost">0 د.أ</div></div>
+                  <div class="item"><div class="k">الربح التقديري</div><div class="v" id="sumProfit" style="color:#2f7f5d">0 د.أ</div></div>
+                  <div class="item"><div class="k">صافي بعد العمولات والتوصيل</div><div class="v" id="sumNet">0 د.أ</div></div>
+                </div>
+              </div>
             </div>
           </form>
-          <div style="overflow-x:auto">
-            <table style="width:100%;border-collapse:collapse">
-              <thead><tr style="text-align:right;border-bottom:1px solid var(--line)">
-                <th style="padding:10px">تاريخ الطلب</th><th style="padding:10px">الزبون</th><th style="padding:10px">الهاتف</th><th style="padding:10px">الطلب</th><th style="padding:10px">المندوبة</th><th style="padding:10px">الإجمالي</th><th style="padding:10px">الحالة</th><th style="padding:10px">إجراءات</th>
-              </tr></thead>
+
+          <div class="section-title" style="margin:6px 0 12px">قائمة الطلبات</div>
+          <div class="table-wrap">
+            <table class="orders-table">
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>الزبون</th>
+                  <th>الهاتف</th>
+                  <th>الطلب</th>
+                  <th>المندوبة</th>
+                  <th>الإجمالي</th>
+                  <th>الحالة</th>
+                  <th>إجراءات</th>
+                </tr>
+              </thead>
               <tbody id="ordersTable"></tbody>
             </table>
           </div>
@@ -599,7 +760,7 @@
       if(!table) return;
       document.getElementById('ordersCount').textContent=state.orders.length+' طلب';
       if(!state.orders.length){
-        table.innerHTML='<tr><td colspan="8" style="padding:18px;text-align:center;color:var(--muted)">لا توجد طلبات بعد</td></tr>';
+        table.innerHTML='<tr><td colspan="8"><div class="orders-empty"><b>لا توجد طلبات بعد.</b><br>ابدأ من النموذج أعلاه لإضافة أول طلب.</div></td></tr>';
         return;
       }
       table.innerHTML=state.orders.map(order=>{
@@ -620,6 +781,26 @@
       }).join('');
     }
 
+    function money(v){ return (Number(v)||0).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2}) + ' د.أ'; }
+    function updateOrderSummary(){
+      const qty=Math.max(1, Number(document.getElementById('orderQty').value||1));
+      const sell=Number(document.getElementById('orderSell').value||0);
+      const cost=Number(document.getElementById('orderCost').value||0);
+      const delivery=Number(document.getElementById('orderDeliveryFee').value||0);
+      const company=Number(document.getElementById('orderCompanyCommission').value||0);
+      const rep=Number(document.getElementById('orderRepCommission').value||0);
+      const totalSell=sell*qty;
+      const totalCost=cost*qty;
+      const profit=totalSell-totalCost;
+      const net=profit-delivery-company-rep;
+      document.getElementById('sumSell').textContent=money(totalSell);
+      document.getElementById('sumCost').textContent=money(totalCost);
+      document.getElementById('sumProfit').textContent=money(profit);
+      document.getElementById('sumProfit').style.color=profit>=0?'#2f7f5d':'#c65353';
+      document.getElementById('sumNet').textContent=money(net);
+      document.getElementById('sumNet').style.color=net>=0?'#2d272a':'#c65353';
+    }
+
     function resetOrderForm(){
       document.getElementById('orderForm').reset();
       document.getElementById('orderId').value='';
@@ -632,7 +813,10 @@
       const today = new Date();
       today.setMinutes(today.getMinutes()-today.getTimezoneOffset());
       document.getElementById('orderDate').value=today.toISOString().slice(0,10);
-      document.getElementById('orderSubmit').textContent='إضافة طلب';
+      document.getElementById('orderSubmit').textContent='حفظ الطلب';
+      document.getElementById('orderFormMode').textContent='طلب جديد';
+      document.getElementById('orderFormModeSub').textContent='املأ الحقول الأساسية ثم اضغط "حفظ الطلب". الحقول المطلوبة عليها علامة *.';
+      updateOrderSummary();
     }
 
     function editOrder(id){
@@ -660,7 +844,11 @@
       document.getElementById('orderDeliveryDate').value=order.deliveryDate||'';
       document.getElementById('orderNotes').value=order.notes||'';
       document.getElementById('orderSubmit').textContent='حفظ التعديلات';
+      document.getElementById('orderFormMode').textContent='تعديل طلب';
+      document.getElementById('orderFormModeSub').textContent='أنت تعدّل طلبًا محفوظًا. بعد الانتهاء اضغط "حفظ التعديلات" أو "تفريغ النموذج" للإلغاء.';
+      updateOrderSummary();
       switchTab('orders', document.querySelector('[data-tab="orders"]'));
+      document.getElementById('orderForm').scrollIntoView({behavior:'smooth', block:'start'});
     }
 
     async function saveOrder(event){
