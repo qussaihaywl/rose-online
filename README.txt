@@ -13,6 +13,7 @@ Rose Online - نظام إدارة الطلبات (على السيرفر المح
 - شغّل PowerShell داخل D:\project ثم نفّذ:
   powershell -ExecutionPolicy Bypass -File .\install-autostart-task.ps1
 - هذا ينشئ مهمة مجدولة باسم RoseOnlineServer وتشغل السيرفر تلقائياً.
+- على هذا الحاسوب تم أيضاً وضع RoseOnlineServer.bat في مجلد Startup، فيبدأ السيرفر عند تسجيل الدخول بدون صلاحيات مسؤول (يتخطى التشغيل إذا كان المنفذ 3000 مشغولاً).
 
 مهم لتشغيل واتساب 24/7:
 - اترك هذا الحاسوب يعمل ولا تغلق السيرفر.
