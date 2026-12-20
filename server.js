@@ -101,6 +101,28 @@ CREATE TABLE IF NOT EXISTS messages (
   raw_json TEXT DEFAULT '',
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS wa_chats (
+  jid TEXT PRIMARY KEY,
+  name TEXT DEFAULT '',
+  phone TEXT DEFAULT '',
+  chat_type TEXT DEFAULT 'private', -- private | group | broadcast
+  is_group INTEGER NOT NULL DEFAULT 0,
+  is_archived INTEGER NOT NULL DEFAULT 0,
+  unread_count INTEGER NOT NULL DEFAULT 0,
+  last_message TEXT DEFAULT '',
+  last_at TEXT DEFAULT '',
+  raw_json TEXT DEFAULT '',
+  synced_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wa_contacts (
+  jid TEXT PRIMARY KEY,
+  name TEXT DEFAULT '',
+  short_name TEXT DEFAULT '',
+  notify TEXT DEFAULT '',
+  phone TEXT DEFAULT '',
+  raw_json TEXT DEFAULT '',
+  synced_at TEXT NOT NULL
+);
 `);
 
 const messageColumns = db.prepare("PRAGMA table_info(messages)").all();
@@ -137,6 +159,8 @@ CREATE INDEX IF NOT EXISTS idx_orders_rep_id ON orders(rep_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_message_id
   ON orders(message_id) WHERE message_id<>'';
 CREATE INDEX IF NOT EXISTS idx_messages_rep_id ON messages(rep_id);
+CREATE INDEX IF NOT EXISTS idx_wa_chats_last_at ON wa_chats(last_at DESC);
+CREATE INDEX IF NOT EXISTS idx_wa_chats_type ON wa_chats(chat_type);
 CREATE VIEW IF NOT EXISTS order_details AS
   SELECT orders.*, reps.name AS rep_name, reps.phone AS rep_whatsapp,
          messages.sender_phone AS whatsapp_sender_phone, messages.body AS whatsapp_message
@@ -165,6 +189,8 @@ const defaultSettings = {
   wa_last_status_name: '',
   wa_last_status_phone: '',
   wa_last_status_quality: '',
+  wa_last_chats_sync_at: '',
+  wa_auto_reconnect: '1',
   // legacy meta fields (kept for compatibility)
   wa_phone_number_id: '',
   wa_access_token: '',
@@ -192,6 +218,99 @@ function setSetting(key, value) {
   db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value').run(key, String(value ?? ''));
 }
 
+// ---------------- WhatsApp chat/contact helpers (SQL) ----------------
+function normalizeChatJid(jid) {
+  let v = clean(jid);
+  if (!v) return '';
+  if (v === 'status@broadcast') return v;
+  if (!v.includes('@')) return v + '@s.whatsapp.net';
+  return v.split(':')[0];
+}
+function isGroupJid(jid) {
+  return /@g\.us$/i.test(String(jid || '')) || /@broadcast$/i.test(String(jid || ''));
+}
+function chatPhoneFromJid(jid) {
+  const v = normalizeChatJid(jid);
+  if (!v || v === 'status@broadcast') return '';
+  return isGroupJid(v) ? v : v.split('@')[0].split(':')[0];
+}
+function waTimestampToISO(value) {
+  if (value === undefined || value === null || value === '') return '';
+  if (typeof value === 'object' && typeof value.toNumber === 'function') value = value.toNumber();
+  const n = Number(value);
+  if (Number.isFinite(n) && n > 0) {
+    const ms = n < 1e12 ? n * 1000 : n;
+    const d = new Date(ms);
+    return isNaN(d.getTime()) ? '' : d.toISOString();
+  }
+  const d = new Date(String(value));
+  return isNaN(d.getTime()) ? '' : d.toISOString();
+}
+function upsertWAChat(jid, patch = {}) {
+  const key = normalizeChatJid(jid);
+  if (!key || key === 'status@broadcast') return;
+  const existing = db.prepare('SELECT * FROM wa_chats WHERE jid=?').get(key) || {};
+  const type = clean(patch.chatType || patch.type || existing.chat_type) || (isGroupJid(key) ? 'group' : 'private');
+  const name = clean(patch.name) || clean(existing.name) || clean(patch.notify) || '';
+  const phone = clean(patch.phone) || clean(existing.phone) || chatPhoneFromJid(key);
+  const isGroup = patch.isGroup !== undefined ? (patch.isGroup ? 1 : 0) : (type === 'group' ? 1 : (existing.is_group || 0));
+  const isArchived = patch.isArchived !== undefined ? (patch.isArchived ? 1 : 0) : (existing.is_archived || 0);
+  const unread = patch.unreadCount !== undefined ? Math.max(0, num(patch.unreadCount, 0)) : num(existing.unread_count, 0);
+  const lastMessage = clean(patch.lastMessage) || clean(existing.last_message) || '';
+  const lastAt = waTimestampToISO(patch.lastAt) || clean(existing.last_at) || '';
+  const raw = patch.raw !== undefined ? JSON.stringify(patch.raw || {}) : clean(existing.raw_json);
+  db.prepare(`INSERT INTO wa_chats
+    (jid,name,phone,chat_type,is_group,is_archived,unread_count,last_message,last_at,raw_json,synced_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(jid) DO UPDATE SET
+      name=excluded.name, phone=excluded.phone, chat_type=excluded.chat_type,
+      is_group=excluded.is_group, is_archived=excluded.is_archived,
+      unread_count=excluded.unread_count, last_message=excluded.last_message,
+      last_at=excluded.last_at, raw_json=excluded.raw_json, synced_at=excluded.synced_at`)
+    .run(key, name, phone, type, isGroup, isArchived, unread, lastMessage, lastAt, raw, nowISO());
+}
+function upsertWAContact(jid, patch = {}) {
+  const key = normalizeChatJid(jid);
+  if (!key || key === 'status@broadcast') return;
+  const existing = db.prepare('SELECT * FROM wa_contacts WHERE jid=?').get(key) || {};
+  db.prepare(`INSERT INTO wa_contacts (jid,name,short_name,notify,phone,raw_json,synced_at)
+    VALUES (?,?,?,?,?,?,?)
+    ON CONFLICT(jid) DO UPDATE SET
+      name=excluded.name, short_name=excluded.short_name, notify=excluded.notify,
+      phone=excluded.phone, raw_json=excluded.raw_json, synced_at=excluded.synced_at`)
+    .run(key,
+      clean(patch.name) || clean(existing.name),
+      clean(patch.shortName ?? patch.short_name) || clean(existing.short_name),
+      clean(patch.notify) || clean(existing.notify),
+      chatPhoneFromJid(key),
+      patch.raw !== undefined ? JSON.stringify(patch.raw || {}) : clean(existing.raw_json),
+      nowISO());
+  const contactName = clean(patch.name) || clean(patch.notify) || clean(patch.shortName ?? patch.short_name);
+  if (contactName) {
+    const chat = db.prepare('SELECT name FROM wa_chats WHERE jid=?').get(key);
+    if (!chat || !clean(chat.name)) upsertWAChat(key, { name: contactName });
+  }
+}
+function shapeWAChatRow(r) {
+  return {
+    jid: r.jid,
+    name: r.name || r.phone || r.jid,
+    phone: r.phone || chatPhoneFromJid(r.jid),
+    isGroup: !!r.is_group,
+    chatType: r.chat_type || (r.is_group ? 'group' : 'private'),
+    isArchived: !!r.is_archived,
+    unreadCount: num(r.unread_count, 0),
+    lastMessage: r.last_message || '',
+    lastAt: r.last_at || '',
+    syncedAt: r.synced_at || ''
+  };
+}
+function getWAChats() {
+  return db.prepare(`SELECT * FROM wa_chats
+    ORDER BY CASE WHEN last_at='' THEN 1 ELSE 0 END ASC, last_at DESC, synced_at DESC`)
+    .all().map(shapeWAChatRow);
+}
+
 // ---------------- WhatsApp (QR / Baileys) ----------------
 const wa = {
   sock: null,
@@ -208,11 +327,18 @@ const wa = {
   reconnectAttempts: 0,
   me: null,
   saveCreds: null,
-  qrStartedAt: 0
+  qrStartedAt: 0,
+  generation: 0,
+  lastPresenceOkAt: 0,
+  lastSocketOpenAt: 0,
+  syncTimer: null,
+  lastChatsSyncAt: '',
+  userPaused: false
 };
 
 function waPublicStatus() {
   const s = getSettings();
+  const chats = getWAChats();
   return {
     ok: true,
     mode: 'qr',
@@ -235,7 +361,12 @@ function waPublicStatus() {
     lastStatusMessage: wa.statusMessage,
     lastStatusName: (wa.me && (wa.me.name || wa.me.notify)) || s.wa_last_status_name || '',
     lastStatusPhone: (wa.me && wa.me.id) ? String(wa.me.id).split(':')[0].split('@')[0] : (s.wa_last_status_phone || ''),
-    keepAlive: s.wa_keep_alive !== '0'
+    keepAlive: s.wa_keep_alive !== '0',
+    autoReconnect: s.wa_auto_reconnect !== '0',
+    reconnectAttempts: wa.reconnectAttempts,
+    chatsCount: chats.length,
+    groupsCount: chats.filter(chat => chat.isGroup).length,
+    lastChatsSyncAt: s.wa_last_chats_sync_at || ''
   };
 }
 
@@ -261,24 +392,87 @@ function setWAStatus(status, message, extra = {}) {
 
 function clearWATimers() {
   if (wa.reconnectTimer) { clearTimeout(wa.reconnectTimer); wa.reconnectTimer = null; }
+  if (wa.syncTimer) { clearInterval(wa.syncTimer); wa.syncTimer = null; }
 }
 
 function scheduleWAReconnect(reason = '') {
   if (!wa.shouldRun) return;
   if (wa.reconnectTimer) return;
-  wa.reconnectAttempts = Math.min(wa.reconnectAttempts + 1, 12);
-  const baseDelay = Math.min(60000, 1500 * (2 ** Math.min(wa.reconnectAttempts - 1, 6)));
-  const jitter = Math.floor(Math.random() * 1500);
-  const delay = baseDelay + jitter;
-  setWAStatus('connecting', `انقطع الاتصال. إعادة المحاولة خلال ${Math.round(delay/1000)} ثانية...`, { lastError: reason || wa.lastError });
+  wa.reconnectAttempts += 1;
+  // Fast retry, capped delay, unlimited attempts: no "max retries" cutoff.
+  const baseDelay = Math.min(15000, 1000 * (1.5 ** Math.min(wa.reconnectAttempts - 1, 8)));
+  const jitter = Math.floor(Math.random() * 1000);
+  const delay = Math.round(baseDelay + jitter);
+  setWAStatus('connecting', `انقطع الاتصال. إعادة المحاولة تلقائيًا خلال ${Math.round(delay/1000)} ثانية... (المحاولة ${wa.reconnectAttempts})`, { lastError: reason || wa.lastError });
   wa.reconnectTimer = setTimeout(() => {
     wa.reconnectTimer = null;
     startWhatsApp().catch(err => {
       wa.lastError = err?.message || String(err);
-      setWAStatus('disconnected', 'فشل إعادة الاتصال: ' + wa.lastError, { lastError: wa.lastError });
+      setWAStatus('disconnected', 'فشل إعادة الاتصال: ' + wa.lastError + ' — ستتم إعادة المحاولة تلقائيًا.', { lastError: wa.lastError });
       scheduleWAReconnect(wa.lastError);
     });
   }, delay);
+}
+
+async function syncWAChats(source = 'manual') {
+  const stamp = nowISO();
+  try {
+    // Seed every chat that has ever appeared in SQL messages (works even before a full history sync).
+    const rows = db.prepare(`SELECT sender_phone, sender_name, body, created_at
+      FROM messages WHERE channel='whatsapp' ORDER BY created_at DESC`).all();
+    for (const r of rows) {
+      const jid = normalizeChatJid(r.sender_phone);
+      if (!jid || jid === 'status@broadcast') continue;
+      upsertWAChat(jid, {
+        name: isGroupJid(jid) ? '' : clean(r.sender_name),
+        phone: chatPhoneFromJid(jid),
+        lastMessage: clean(r.body),
+        lastAt: r.created_at
+      });
+    }
+  } catch (e) {
+    console.error('[wa] seed chats error', e.message);
+  }
+
+  // Fetch all groups the linked account participates in (authoritative group list).
+  try {
+    const sock = wa.sock;
+    if (sock && wa.status === 'connected' && typeof sock.groupFetchAllParticipating === 'function') {
+      const groups = await sock.groupFetchAllParticipating();
+      for (const meta of Object.values(groups || {})) {
+        if (!meta || !meta.id) continue;
+        upsertWAChat(meta.id, {
+          name: clean(meta.subject),
+          phone: chatPhoneFromJid(meta.id),
+          chatType: 'group',
+          isGroup: 1,
+          raw: meta
+        });
+      }
+    }
+  } catch (e) {
+    console.error('[wa] group sync error', e.message);
+  }
+
+  setSetting('wa_last_chats_sync_at', stamp);
+  wa.lastChatsSyncAt = stamp;
+  const chats = getWAChats();
+  console.log(`[wa] chats synced (${source}): ${chats.length} chats, ${chats.filter(c => c.isGroup).length} groups`);
+  return { ok: true, total: chats.length, groups: chats.filter(c => c.isGroup).length, at: stamp };
+}
+
+function forceWAReconnect(reason = '') {
+  if (!wa.shouldRun || wa.reconnectTimer) return;
+  const sock = wa.sock;
+  wa.generation += 1; // invalidate listeners of this socket
+  wa.sock = null;
+  wa.qr = null;
+  wa.qrDataUrl = '';
+  if (wa.syncTimer) { clearInterval(wa.syncTimer); wa.syncTimer = null; }
+  try { sock?.ev?.removeAllListeners?.(); } catch {}
+  try { sock?.end?.(undefined); } catch {}
+  setWAStatus('disconnected', 'انقطع اتصال الواتساب وسيتم استعادته تلقائيًا.', { lastError: reason || wa.lastError });
+  scheduleWAReconnect(reason || 'forced_reconnect');
 }
 
 function normalizeWARecipient(to) {
@@ -309,12 +503,52 @@ function extractMessageText(msg) {
   return type ? `[${type}]` : '';
 }
 
+function storeWAMessage(msg, type = 'notify') {
+  if (!msg || !msg.message) return false;
+  const remote = msg.key?.remoteJid || msg.key?.participant || '';
+  if (!remote || remote === 'status@broadcast') return false;
+  const jid = normalizeChatJid(remote);
+  const fromMe = !!msg.key?.fromMe;
+  const phone = isGroupJid(jid) ? jid : chatPhoneFromJid(jid);
+  const text = extractMessageText(msg);
+  const externalId = msg.key?.id || '';
+  const ts = msg.messageTimestamp ? waTimestampToISO(msg.messageTimestamp) || nowISO() : nowISO();
+  if (externalId) {
+    const exists = db.prepare('SELECT id FROM messages WHERE channel=? AND external_id=? AND direction=? LIMIT 1')
+      .get('whatsapp', externalId, fromMe ? 'out' : 'in');
+    if (exists) {
+      upsertWAChat(jid, { lastMessage: text, lastAt: ts });
+      return false;
+    }
+  }
+  const existingChat = db.prepare('SELECT name FROM wa_chats WHERE jid=?').get(jid);
+  const name = clean(fromMe ? (wa.me?.name || 'Rose Online') : (msg.pushName || clean(existingChat?.name)));
+  const rep = !fromMe ? findRepByPhone(phone) : null;
+  db.prepare(`INSERT INTO messages (id,channel,direction,external_id,sender_name,sender_phone,body,status,raw_json,rep_id,created_at)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(uid('msg'), 'whatsapp', fromMe ? 'out' : 'in', clean(externalId), name, clean(phone), clean(text),
+      fromMe ? 'sent' : 'received', JSON.stringify({ key: msg.key, type, pushName: msg.pushName }), rep?.id || '', ts);
+  upsertWAChat(jid, {
+    name: isGroupJid(jid) ? clean(existingChat?.name) : (clean(msg.pushName) || clean(existingChat?.name)),
+    phone,
+    lastMessage: text,
+    lastAt: ts
+  });
+  if (!fromMe) {
+    setSetting('wa_last_incoming_at', ts);
+    setSetting('wa_last_seen_at', nowISO());
+  }
+  return true;
+}
+
 async function startWhatsApp(forceNew = false) {
   if (wa.connecting) return waPublicStatus();
   if (wa.status === 'connected' && wa.sock) return waPublicStatus();
   wa.shouldRun = true;
+  wa.userPaused = false;
   wa.connecting = true;
   clearWATimers();
+  const gen = ++wa.generation;
   try {
     if (wa.sock) {
       try { wa.sock.ev.removeAllListeners(); } catch {}
@@ -347,11 +581,14 @@ async function startWhatsApp(forceNew = false) {
       auth: state,
       printQRInTerminal: false,
       browser: Browsers.ubuntu('RoseOnline'),
-      syncFullHistory: false,
+      // Full history sync on QR pairing fills the chat/contact list; subsequent
+      // reconnects keep using the SQL list we already stored.
+      syncFullHistory: true,
       markOnlineOnConnect: true,
       connectTimeoutMs: 60000,
       defaultQueryTimeoutMs: 60000,
       keepAliveIntervalMs: 15000,
+      retryRequestDelayMs: 250,
       emitOwnEvents: false,
       logger: Pino({ level: 'silent' })
     });
@@ -367,6 +604,7 @@ async function startWhatsApp(forceNew = false) {
     });
 
     sock.ev.on('connection.update', async (update) => {
+      if (gen !== wa.generation) return; // ignore events from an old socket
       const { connection, lastDisconnect, qr } = update;
       if (qr) {
         try {
@@ -389,10 +627,18 @@ async function startWhatsApp(forceNew = false) {
         wa.reconnectAttempts = 0;
         const me = sock.user || {};
         wa.me = { id: me.id || '', name: me.name || me.verifiedName || '', notify: me.notify || '' };
+        wa.lastSocketOpenAt = Date.now();
+        wa.lastPresenceOkAt = Date.now();
         setWAStatus('connected', 'واتساب متصل ويعمل.', { me: wa.me, lastError: '' });
         setSetting('wa_last_seen_at', nowISO());
         console.log('[wa] connected as', wa.me.id || wa.me.name || 'unknown');
         try { await sock.sendPresenceUpdate('available'); } catch {}
+        // Load all groups + any already-known chats into SQL right after connecting.
+        syncWAChats('connect').catch(e => console.error('[wa] initial chat sync failed:', e.message));
+        if (wa.syncTimer) clearInterval(wa.syncTimer);
+        wa.syncTimer = setInterval(() => {
+          if (wa.status === 'connected' && wa.sock) syncWAChats('periodic').catch(() => {});
+        }, 120000);
       }
 
       if (connection === 'close') {
@@ -403,11 +649,13 @@ async function startWhatsApp(forceNew = false) {
           : String(statusCode || 'unknown');
         const loggedOut = statusCode === DisconnectReason.loggedOut
           || statusCode === 401;
+        if (wa.syncTimer) { clearInterval(wa.syncTimer); wa.syncTimer = null; }
         wa.sock = null;
         wa.qr = null;
         wa.qrDataUrl = '';
         if (loggedOut) {
           wa.shouldRun = true;
+          wa.userPaused = false;
           try {
             if (fs.existsSync(WA_AUTH_DIR)) fs.rmSync(WA_AUTH_DIR, { recursive: true, force: true });
             fs.mkdirSync(WA_AUTH_DIR, { recursive: true });
@@ -425,47 +673,114 @@ async function startWhatsApp(forceNew = false) {
       }
     });
 
-    sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    // Full chat/contact list (sent by WhatsApp during history sync on QR pairing).
+    sock.ev.on('messaging-history.set', async ({ chats, contacts, messages } = {}) => {
+      if (gen !== wa.generation) return;
       try {
-        for (const msg of messages || []) {
-          if (!msg || !msg.message) continue;
-          if (msg.key?.remoteJid === 'status@broadcast') continue;
-          const fromMe = !!msg.key?.fromMe;
-          const remote = msg.key?.remoteJid || msg.key?.participant || '';
-          const phone = String(remote).split('@')[0].split(':')[0];
-          const name = msg.pushName || '';
-          const text = extractMessageText(msg);
-          const externalId = msg.key?.id || '';
-          const ts = msg.messageTimestamp ? new Date(Number(msg.messageTimestamp) * 1000).toISOString() : nowISO();
-          // avoid duplicates by external_id + direction
-          if (externalId) {
-            const exists = db.prepare('SELECT id FROM messages WHERE channel=? AND external_id=? AND direction=? LIMIT 1').get('whatsapp', externalId, fromMe ? 'out' : 'in');
-            if (exists) continue;
-          }
-          const rep = !fromMe ? findRepByPhone(phone) : null;
-          db.prepare(`INSERT INTO messages (id,channel,direction,external_id,sender_name,sender_phone,body,status,raw_json,rep_id,created_at)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
-            .run(uid('msg'), 'whatsapp', fromMe ? 'out' : 'in', clean(externalId), clean(fromMe ? (wa.me?.name || 'Rose Online') : name), clean(phone), clean(text), fromMe ? 'sent' : 'received', JSON.stringify({ key: msg.key, type, pushName: msg.pushName }), rep?.id || '', ts);
-          if (!fromMe) {
-            setSetting('wa_last_incoming_at', ts);
-            setSetting('wa_last_seen_at', nowISO());
-          }
+        for (const chat of chats || []) {
+          if (!chat?.id) continue;
+          upsertWAChat(chat.id, {
+            name: clean(chat.name || chat.subject),
+            phone: chatPhoneFromJid(chat.id),
+            chatType: isGroupJid(chat.id) ? 'group' : 'private',
+            isGroup: isGroupJid(chat.id),
+            isArchived: !!chat.archived,
+            unreadCount: chat.unreadCount,
+            lastAt: chat.conversationTimestamp,
+            raw: chat
+          });
         }
+        for (const contact of contacts || []) {
+          if (contact?.id) upsertWAContact(contact.id, contact);
+        }
+        for (const msg of messages || []) storeWAMessage(msg, 'history');
+        setSetting('wa_last_chats_sync_at', nowISO());
+      } catch (e) {
+        console.error('[wa] history sync save error', e.message);
+      }
+    });
+
+    sock.ev.on('chats.upsert', async (chats = []) => {
+      if (gen !== wa.generation) return;
+      for (const chat of chats) {
+        if (!chat?.id) continue;
+        upsertWAChat(chat.id, {
+          name: clean(chat.name || chat.subject),
+          chatType: isGroupJid(chat.id) ? 'group' : 'private',
+          isGroup: isGroupJid(chat.id),
+          isArchived: !!chat.archived,
+          unreadCount: chat.unreadCount,
+          lastAt: chat.conversationTimestamp,
+          raw: chat
+        });
+      }
+    });
+
+    sock.ev.on('chats.update', async (chats = []) => {
+      if (gen !== wa.generation) return;
+      for (const chat of chats) {
+        if (!chat?.id) continue;
+        const patch = { ...chat };
+        if (patch.name === undefined) delete patch.name;
+        if (patch.unreadCount !== undefined) patch.unreadCount = Math.max(0, num(patch.unreadCount, 0));
+        upsertWAChat(chat.id, patch);
+      }
+    });
+
+    sock.ev.on('chats.delete', async (ids = []) => {
+      if (gen !== wa.generation) return;
+      for (const jid of ids) {
+        try { db.prepare('DELETE FROM wa_chats WHERE jid=?').run(normalizeChatJid(jid)); } catch {}
+      }
+    });
+
+    sock.ev.on('contacts.upsert', async (contacts = []) => {
+      if (gen !== wa.generation) return;
+      for (const contact of contacts || []) if (contact?.id) upsertWAContact(contact.id, contact);
+    });
+    sock.ev.on('contacts.update', async (contacts = []) => {
+      if (gen !== wa.generation) return;
+      for (const contact of contacts || []) if (contact?.id) upsertWAContact(contact.id, contact);
+    });
+
+    sock.ev.on('groups.update', async (groups = []) => {
+      if (gen !== wa.generation) return;
+      for (const meta of groups || []) {
+        if (!meta?.id) continue;
+        upsertWAChat(meta.id, {
+          name: clean(meta.subject),
+          chatType: 'group',
+          isGroup: 1,
+          raw: meta
+        });
+      }
+    });
+
+    sock.ev.on('messages.upsert', async ({ messages, type }) => {
+      if (gen !== wa.generation) return;
+      try {
+        for (const msg of messages || []) storeWAMessage(msg, type || 'notify');
       } catch (e) {
         console.error('[wa] messages.upsert error', e.message);
       }
     });
 
-    // keep alive presence
+    // presence heartbeat: a failed heartbeat is treated as a dead socket and forces reconnect
     if (wa.presenceTimer) clearInterval(wa.presenceTimer);
+    let heartbeatFailures = 0;
     wa.presenceTimer = setInterval(async () => {
+      if (gen !== wa.generation) return;
       try {
         if (wa.sock && wa.status === 'connected') {
           await wa.sock.sendPresenceUpdate('available');
+          heartbeatFailures = 0;
+          wa.lastPresenceOkAt = Date.now();
           setSetting('wa_last_seen_at', nowISO());
         }
       } catch (e) {
-        // ignore; connection.update will handle real disconnects
+        heartbeatFailures += 1;
+        console.error('[wa] heartbeat failed', heartbeatFailures, e.message);
+        if (heartbeatFailures >= 2) forceWAReconnect(`heartbeat:${e.message}`);
       }
     }, 20000);
 
@@ -480,8 +795,9 @@ async function startWhatsApp(forceNew = false) {
   }
 }
 
-async function stopWhatsApp(logout = false) {
-  wa.shouldRun = false;
+async function stopWhatsApp(logout = false, keepAuto = false) {
+  if (!keepAuto) { wa.shouldRun = false; wa.userPaused = true; }
+  wa.generation += 1;
   clearWATimers();
   if (wa.presenceTimer) { clearInterval(wa.presenceTimer); wa.presenceTimer = null; }
   const sock = wa.sock;
@@ -514,10 +830,17 @@ async function sendWhatsAppMessage(to, text) {
   const result = await wa.sock.sendMessage(jid, { text: body });
   const externalId = result?.key?.id || '';
   const sentAt = nowISO();
-  const phone = jid.split('@')[0];
+  const phone = isGroupJid(jid) ? jid : jid.split('@')[0];
   db.prepare(`INSERT INTO messages (id,channel,direction,external_id,sender_name,sender_phone,body,status,raw_json,created_at)
     VALUES (?,?,?,?,?,?,?,?,?,?)`)
     .run(uid('msg'), 'whatsapp', 'out', clean(externalId), (wa.me?.name || 'Rose Online'), clean(phone), body, 'sent', JSON.stringify(result || {}), sentAt);
+  upsertWAChat(jid, {
+    phone,
+    chatType: isGroupJid(jid) ? 'group' : 'private',
+    isGroup: isGroupJid(jid),
+    lastMessage: body,
+    lastAt: sentAt
+  });
   setSetting('wa_last_sent_at', sentAt);
   setSetting('wa_last_seen_at', nowISO());
   setSetting('wa_last_status_ok', '1');
@@ -883,7 +1206,8 @@ const server = http.createServer(async (req, res) => {
       products: all('products').map(shapeProductRow),
       reps: all('reps').map(shapeRepRow),
       orders: all('orders').map(shapeOrderRow),
-      messages: all('messages').slice(0, 100).map(shapeMessageRow),
+      messages: db.prepare('SELECT * FROM messages ORDER BY created_at DESC LIMIT 500').all().map(shapeMessageRow),
+      whatsappChats: getWAChats(),
       stats: computeStats()
     });
   }
@@ -1193,6 +1517,24 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/integrations/whatsapp/qr' && method === 'GET') {
     return sendJSON(res, 200, waPublicStatus());
   }
+  if (pathname === '/api/integrations/whatsapp/chats' && method === 'GET') {
+    const chats = getWAChats();
+    return sendJSON(res, 200, {
+      ok: true,
+      chats,
+      total: chats.length,
+      groups: chats.filter(chat => chat.isGroup).length,
+      syncedAt: getSettings().wa_last_chats_sync_at || ''
+    });
+  }
+  if (pathname === '/api/integrations/whatsapp/chats/sync' && method === 'POST') {
+    try {
+      const data = await syncWAChats('manual');
+      return sendJSON(res, 200, data);
+    } catch (e) {
+      return sendJSON(res, 500, { ok:false, error: e.message });
+    }
+  }
   if (pathname === '/api/integrations/whatsapp/connect' && method === 'POST') {
     try {
       await startWhatsApp(false);
@@ -1204,7 +1546,7 @@ const server = http.createServer(async (req, res) => {
   if (pathname === '/api/integrations/whatsapp/restart' && method === 'POST') {
     try {
       wa.shouldRun = true;
-      await stopWhatsApp(false);
+      await stopWhatsApp(false, true);
       await startWhatsApp(false);
       return sendJSON(res, 200, waPublicStatus());
     } catch (e) {
@@ -1231,53 +1573,69 @@ const server = http.createServer(async (req, res) => {
   return sendJSON(res, 404, { ok:false, error:'Not found' });
 });
 
-// Auto-start WhatsApp QR session + keepalive monitor
+// Auto-start WhatsApp QR session + hardened keepalive monitor
 function startWAKeepAlive() {
   if (wa.keepAliveTimer) clearInterval(wa.keepAliveTimer);
   wa.keepAliveTimer = setInterval(async () => {
     try {
-      const s = getSettings();
-      if (s.wa_keep_alive === '0' || !wa.shouldRun) return;
+      // Unintentional drops never stay down. Only an explicit logout/disconnect pauses monitoring.
+      if (wa.userPaused) return;
+      setSetting('wa_keep_alive', '1');
+      setSetting('wa_auto_reconnect', '1');
+      wa.shouldRun = true;
+
       if (wa.status === 'connected' && wa.sock) {
         const readyState = wa.sock.ws?.readyState;
-        if (readyState !== undefined && readyState !== 1) {
-          wa.sock = null;
-          setWAStatus('disconnected', 'انقطع اتصال الواتساب وسيتم استعادته تلقائيًا.', { lastError: `socket:${readyState}` });
-          scheduleWAReconnect(`socket:${readyState}`);
+        if (typeof readyState === 'number' && readyState !== 1) {
+          forceWAReconnect(`socket:${readyState}`);
+          return;
+        }
+        if (wa.lastPresenceOkAt && Date.now() - wa.lastPresenceOkAt > 90000) {
+          forceWAReconnect('heartbeat_stale');
           return;
         }
         try {
           await wa.sock.sendPresenceUpdate('available');
+          wa.lastPresenceOkAt = Date.now();
           setSetting('wa_last_seen_at', nowISO());
         } catch (e) {
-          wa.sock = null;
-          setWAStatus('disconnected', 'انقطع نبض اتصال واتساب وسيتم استعادته تلقائيًا.', { lastError: e.message });
-          scheduleWAReconnect(`heartbeat:${e.message}`);
+          forceWAReconnect(`heartbeat:${e.message}`);
         }
         return;
       }
-      if (!wa.connecting && !wa.reconnectTimer && wa.status !== 'qr') {
+
+      if (wa.sock && wa.status !== 'connected' && !wa.connecting) {
+        forceWAReconnect('stale_socket');
+        return;
+      }
+      if (!wa.connecting && !wa.reconnectTimer && wa.status !== 'qr' && wa.status !== 'connected') {
         console.log('[wa] keepalive: attempting reconnect...');
         startWhatsApp(false).catch(e => console.log('[wa] keepalive reconnect failed:', e.message));
       }
-      if (!wa.connecting && !wa.reconnectTimer && wa.status === 'qr' && wa.qrStartedAt && Date.now() - wa.qrStartedAt > 90000) {
+      if (!wa.connecting && !wa.reconnectTimer && wa.status === 'qr' && wa.qrStartedAt && Date.now() - wa.qrStartedAt > 120000) {
         console.log('[wa] keepalive: refreshing expired QR');
         startWhatsApp(false).catch(e => console.log('[wa] QR refresh failed:', e.message));
       }
     } catch (e) {
       console.log('[wa] keepalive error:', e.message);
     }
-  }, 30000);
+  }, 15000);
 }
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[wa] unhandled rejection:', reason?.message || reason);
+  if (wa.shouldRun && wa.status !== 'connected' && !wa.reconnectTimer) scheduleWAReconnect('unhandled_rejection');
+});
 
 server.listen(PORT, HOST, () => {
   console.log(`Rose Online running on http://localhost:${PORT}`);
   console.log('Database:', DB_FILE);
-  const s = getSettings();
-  if (s.wa_keep_alive !== '0') {
-    startWhatsApp(false).catch(e => console.log('[wa] initial start failed:', e.message));
-  } else {
-    setWAStatus('disconnected', 'الاتصال التلقائي متوقف. اضغط ربط واتساب للبدء.');
-  }
+  setSetting('wa_keep_alive', '1');
+  setSetting('wa_auto_reconnect', '1');
+  wa.shouldRun = true;
+  wa.userPaused = false;
+  startWhatsApp(false).catch(e => console.log('[wa] initial start failed:', e.message));
   startWAKeepAlive();
+  // Seed chat list from SQL immediately so the UI is never empty after a restart.
+  syncWAChats('boot').catch(e => console.error('[wa] boot chat sync failed:', e.message));
 });

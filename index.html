@@ -61,6 +61,7 @@
     .step{display:flex;gap:10px;margin-bottom:10px;font-size:13px;color:#5a5357;line-height:1.8}
     .step-n{width:24px;height:24px;border-radius:8px;background:var(--rose-soft);color:var(--rose);font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:2px}
     .conversations-card,.chat-card{display:flex;flex-direction:column;min-height:700px}.search-wrap{position:relative}.search-wrap .s-icon{position:absolute;right:13px;top:50%;transform:translateY(-50%);color:#a39a9f;display:flex;pointer-events:none}.search-wrap .s-icon svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8}.search{padding-right:38px;background:#fcfbfb}
+    .conv-filters{display:flex;gap:6px;align-items:center;margin-top:10px;flex-wrap:wrap}.chip{border:1px solid var(--line);background:#fff;color:#6f676c;padding:5px 11px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;transition:all var(--t)}.chip:hover{background:#faf6f8}.chip.active{background:var(--rose);border-color:var(--rose);color:#fff}
     .conv-list{padding:10px;overflow:auto;flex:1;min-height:0}.conv-item{display:flex;gap:12px;padding:14px 12px;border-radius:14px;cursor:pointer;border:1px solid transparent;transition:all var(--t);margin-bottom:6px}.conv-item:hover{background:#faf8f9}.conv-item.active{background:#fcf6f8;border-color:#f0dde3}
     .avatar{width:44px;height:44px;border-radius:14px;background:linear-gradient(180deg,#f5eaee,#efe1e6);color:var(--rose);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:16px;flex-shrink:0}.conv-item.active .avatar{background:linear-gradient(135deg,#d96a8d,#b0436a);color:#fff}
     .conv-main{min-width:0;flex:1}.conv-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:4px}.conv-name{font-weight:700;font-size:14px;color:#2a2427;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.conv-time{font-size:11px;color:#9a9297;white-space:nowrap;flex-shrink:0}
@@ -226,9 +227,9 @@
         <div class="monitor-icon"><svg viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div>
         <div style="flex:1;min-width:0">
           <div class="monitor-title"><span class="pulse" id="pulseDot"></span>مراقبة الاتصال التلقائية مفعّلة</div>
-          <div class="monitor-text">النظام يحاول الحفاظ على الاتصال 24/7 تلقائيًا (إعادة اتصال عند الانقطاع + فحص دوري). الشرط: أن يبقى هذا الخادم (Node.js) يعمل على جهاز/سيرفر دائم التشغيل.</div>
+          <div class="monitor-text">الاتصال محمي بمراقبة 15 ثانية + نبض presence كل 20 ثانية + إعادة اتصال غير محدودة المحاولات (بدون سقف 12 محاولة) + تنظيف الجلسات القديمة. الشرط الوحيد: بقاء هذا الجهاز والخادم يعملين.</div>
         </div>
-        <div class="badge b-ok" id="monitorBadge"><span class="badge-dot"></span><span>24/7 Auto-Reconnect</span></div>
+        <div class="badge b-ok" id="monitorBadge"><span class="badge-dot"></span><span>حماية اتصال مشدّدة</span></div>
       </div>
 
       <div class="grid-settings">
@@ -288,6 +289,10 @@
               <div class="health-item"><div class="health-label">آخر رسالة واردة</div><div class="health-value" id="hIncoming">—</div></div>
               <div class="health-item"><div class="health-label">آخر إرسال ناجح</div><div class="health-value" id="hSent">—</div></div>
               <div class="health-item"><div class="health-label">وضع التشغيل</div><div class="health-value good" id="hMode">ربط QR + إعادة اتصال تلقائي</div></div>
+              <div class="health-item"><div class="health-label">المحادثات في القائمة</div><div class="health-value" id="hChats">0</div></div>
+              <div class="health-item"><div class="health-label">المجموعات</div><div class="health-value" id="hGroups">0</div></div>
+              <div class="health-item"><div class="health-label">آخر مزامنة للمحادثات</div><div class="health-value" id="hChatSync">—</div></div>
+              <div class="health-item"><div class="health-label">محاولات إعادة الاتصال</div><div class="health-value" id="hRetries">0</div></div>
             </div>
             <div class="divider"></div>
             <div class="section-title">ملاحظات لضمان بقاء الاتصال 24/7</div>
@@ -300,20 +305,29 @@
           </div>
         </div>
       </div>
-      <div style="margin:18px 0 10px" class="section-title">المحادثات</div>
+      <div style="margin:18px 0 10px" class="section-title">كل المحادثات والمجموعات</div>
       <div class="grid-chat">
         <div class="card conversations-card">
           <div class="card-head">
             <div>
-              <h2>المحادثات</h2>
-              <p>قائمة الأرقام التي تواصلت عبر واتساب.</p>
+              <h2>المحادثات والمجموعات</h2>
+              <p>كل ما يظهر في واتساب: الأشخاص + المجموعات التي يشارك فيها الحساب.</p>
             </div>
             <span class="badge b-wa" id="convCount">0 محادثة</span>
           </div>
           <div style="padding:14px 16px;border-bottom:1px solid var(--line)">
             <div class="search-wrap">
               <span class="s-icon"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
-              <input class="input search" id="convSearch" placeholder="بحث برقم الهاتف أو الاسم..." oninput="renderConversations()" />
+              <input class="input search" id="convSearch" placeholder="بحث بالاسم أو الرقم أو اسم المجموعة..." oninput="renderConversations()" />
+            </div>
+            <div class="conv-filters">
+              <button class="chip active" data-filter="all" onclick="setChatFilter('all',this)">الكل</button>
+              <button class="chip" data-filter="private" onclick="setChatFilter('private',this)">أشخاص</button>
+              <button class="chip" data-filter="group" onclick="setChatFilter('group',this)">مجموعات</button>
+              <button class="btn btn-ghost btn-sm" style="margin-right:auto" onclick="syncChats()">
+                <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                <span>مزامنة الآن</span>
+              </button>
             </div>
           </div>
           <div class="conv-list" id="convList"></div>
@@ -374,7 +388,7 @@
   <div class="toast-wrap" id="toastWrap"></div>
 
   <script>
-    const state = { settings: { storeName: 'روز أونلاين', whatsapp: {} }, messages: [], reps: [], orders: [], selectedPhone: null, poller: null, fastPoller: null };
+    const state = { settings: { storeName: 'روز أونلاين', whatsapp: {} }, messages: [], chats: [], reps: [], orders: [], selectedChat: null, chatFilter: 'all', poller: null, fastPoller: null };
 
     function esc(s){ return String(s ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
     function fmtTime(iso){ if(!iso) return ''; const d=new Date(iso); return isNaN(d)?'':d.toLocaleTimeString('ar-JO',{hour:'2-digit',minute:'2-digit'}); }
@@ -393,17 +407,36 @@
     }
 
     function getWhatsAppMessages(){ return (state.messages||[]).filter(m => (m.channel||'whatsapp') === 'whatsapp'); }
+    function timeOf(v){ const t=new Date(v||0).getTime(); return Number.isFinite(t)?t:0; }
+    function convKey(v){ return String(v||'').trim(); }
     function buildConversations(){
       const map = new Map();
-      for(const m of getWhatsAppMessages()){
-        const phone = (m.senderPhone||'').trim() || 'unknown';
-        if(!map.has(phone)) map.set(phone,{phone,name:'',lastMessage:'',lastAt:'',count:0,incoming:0,outgoing:0});
-        const c = map.get(phone);
-        c.count++; if(m.direction==='in') c.incoming++; else c.outgoing++;
-        if(!c.name && m.senderName) c.name = m.senderName;
-        if(!c.lastAt){ c.lastAt = m.created; c.lastMessage = m.body || (m.status?('['+m.status+']'):''); }
+      const ensure = (key)=>{
+        if(!key || key==='status@broadcast') return null;
+        if(!map.has(key)) map.set(key,{key,jid:key,phone:key,name:'',isGroup:/@g\.us$/i.test(key),lastMessage:'',lastAt:'',count:0,incoming:0,outgoing:0});
+        return map.get(key);
+      };
+      // Authoritative list from Baileys/SQL: includes chats with no local messages yet.
+      for(const c of (state.chats||[])){
+        const key=convKey(c.jid||c.phone); const item=ensure(key); if(!item) continue;
+        item.jid=c.jid||key; item.phone=c.phone||key; item.name=c.name||item.name;
+        item.isGroup=!!c.isGroup || /@g\.us$/i.test(key);
+        item.unreadCount=c.unreadCount||0;
+        if(c.lastMessage && timeOf(c.lastAt)>=timeOf(item.lastAt)){ item.lastMessage=c.lastMessage; item.lastAt=c.lastAt; }
       }
-      return Array.from(map.values()).sort((a,b)=> new Date(b.lastAt)-new Date(a.lastAt));
+      // Merge stored messages so previews/counts stay accurate.
+      for(const m of getWhatsAppMessages()){
+        const key=convKey(m.senderPhone||'unknown'); const item=ensure(key); if(!item) continue;
+        item.count++; if(m.direction==='in') item.incoming++; else item.outgoing++;
+        if(!item.name && m.senderName && !item.isGroup) item.name=m.senderName;
+        if(timeOf(m.created)>=timeOf(item.lastAt)){ item.lastAt=m.created; item.lastMessage=m.body || (m.status?('['+m.status+']'):''); }
+      }
+      const filtered=Array.from(map.values()).filter(c=>{
+        if(state.chatFilter==='group') return c.isGroup;
+        if(state.chatFilter==='private') return !c.isGroup;
+        return true;
+      });
+      return filtered.sort((a,b)=> timeOf(b.lastAt)-timeOf(a.lastAt));
     }
 
     function renderStats(){
@@ -470,6 +503,10 @@
       document.getElementById('hSeen').textContent = fmtDateTime(wa.lastSeenAt);
       document.getElementById('hIncoming').textContent = fmtDateTime(wa.lastIncomingAt);
       document.getElementById('hSent').textContent = fmtDateTime(wa.lastSentAt);
+      document.getElementById('hChats').textContent = wa.chatsCount ?? 0;
+      document.getElementById('hGroups').textContent = wa.groupsCount ?? 0;
+      document.getElementById('hChatSync').textContent = fmtDateTime(wa.lastChatsSyncAt);
+      document.getElementById('hRetries').textContent = wa.reconnectAttempts ?? 0;
       setConnUI(wa); renderQR(wa);
       const box = document.getElementById('statusBox');
       box.className = 'status-box ' + (connected ? 'ok' : 'bad');
@@ -478,49 +515,62 @@
       document.getElementById('monitorBadge').innerHTML = '<span class="badge-dot"></span><span>' + (connected ? 'متصل 24/7 (مراقبة فعّالة)' : 'مراقبة فعّالة') + '</span>';
     }
 
+    function setChatFilter(filter,btn){
+      state.chatFilter=filter;
+      document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('active',c===btn));
+      renderConversations();
+    }
     function renderConversations(){
       const q=(document.getElementById('convSearch').value||'').trim().toLowerCase();
-      const list=buildConversations().filter(c=>!q || (c.phone||'').toLowerCase().includes(q) || (c.name||'').toLowerCase().includes(q));
+      const all=buildConversations();
+      const list=all.filter(c=>!q || (c.phone||'').toLowerCase().includes(q) || (c.name||'').toLowerCase().includes(q) || (c.jid||'').toLowerCase().includes(q));
       const container=document.getElementById('convList');
-      document.getElementById('convCount').textContent=list.length+' محادثة';
+      document.getElementById('convCount').textContent=list.length+' عنصر';
       if(!list.length){
-        container.innerHTML=`<div class="empty-list"><div class="ic"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/></svg></div><div style="font-weight:700;color:#5a5257;margin-bottom:4px">لا توجد محادثات بعد</div><div>ستظهر المحادثات هنا عند وصول رسائل واتساب أو عند إرسال رسالة.</div></div>`;
+        container.innerHTML=`<div class="empty-list"><div class="ic"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/></svg></div><div style="font-weight:700;color:#5a5257;margin-bottom:4px">لا توجد نتائج</div><div>اضغط "مزامنة الآن" لجلب كل المحادثات والمجموعات من واتساب.</div></div>`;
         return;
       }
-      if(state.selectedPhone && !list.some(c=>c.phone===state.selectedPhone)){ const all=buildConversations(); if(!all.some(c=>c.phone===state.selectedPhone)) state.selectedPhone=list[0].phone; }
-      if(!state.selectedPhone && list.length) state.selectedPhone=list[0].phone;
+      if(state.selectedChat && !list.some(c=>c.key===state.selectedChat)) state.selectedChat=list[0].key;
+      if(!state.selectedChat) state.selectedChat=list[0].key;
       container.innerHTML=list.map(c=>{
-        const active=c.phone===state.selectedPhone?'active':'';
-        const name=c.name||c.phone||'رقم غير معروف';
-        const initial=(c.name||c.phone||'؟').trim().charAt(0);
-        const preview=c.lastMessage?esc(c.lastMessage):'<span style="color:#aaa2a7">بدون نص</span>';
-        return `<div class="conv-item ${active}" onclick="selectConversation('${esc(c.phone)}')">
+        const active=c.key===state.selectedChat?'active':'';
+        const name=c.name||c.phone||c.jid||'غير معروف';
+        const initial=(name.trim().charAt(0)||'؟');
+        const preview=c.lastMessage?esc(c.lastMessage):'<span style="color:#aaa2a7">بدون رسائل محفوظة</span>';
+        const kind=c.isGroup?'<span class="badge b-wa" style="padding:3px 8px;font-size:10px">مجموعة</span>':'<span class="badge b-in" style="padding:3px 8px;font-size:10px">شخص</span>';
+        const unread=c.unreadCount?`<span class="badge b-ok" style="padding:3px 8px;font-size:10px">${c.unreadCount} غير مقروء</span>`:'';
+        return `<div class="conv-item ${active}" onclick="selectConversation(decodeURIComponent('${encodeURIComponent(c.key)}'))">
           <div class="avatar">${esc(initial)}</div>
           <div class="conv-main">
             <div class="conv-top"><div class="conv-name" title="${esc(name)}">${esc(name)}</div><div class="conv-time">${esc(fmtTime(c.lastAt))}</div></div>
             <div class="conv-preview">${preview}</div>
-            <div class="conv-meta"><span class="badge ${c.incoming?'b-in':'b-out'}" style="padding:3px 8px;font-size:10px">${c.incoming?'واردة':'صادرة'}</span><span class="conv-count">${c.count} رسالة</span></div>
+            <div class="conv-meta">${kind}${unread}<span class="conv-count">${c.count?c.count+' رسالة':'—'}</span></div>
           </div></div>`;
       }).join('');
     }
 
-    function selectConversation(phone){ state.selectedPhone=phone; renderConversations(); renderChat(); const to=document.getElementById('sendTo'); if(phone && phone!=='unknown') to.value=phone; }
+    function selectConversation(key){
+      state.selectedChat=key;
+      renderConversations(); renderChat();
+      const to=document.getElementById('sendTo');
+      if(key && key!=='unknown') to.value=key;
+    }
 
     function renderChat(){
-      const phone=state.selectedPhone;
-      const msgs=getWhatsAppMessages().filter(m => (m.senderPhone||'unknown') === (phone||'')).slice().reverse();
+      const key=state.selectedChat;
+      const msgs=getWhatsAppMessages().filter(m => convKey(m.senderPhone)===key).slice().reverse();
       const avatar=document.getElementById('chatAvatar'); const title=document.getElementById('chatTitle'); const sub=document.getElementById('chatSub'); const badge=document.getElementById('chatBadge'); const body=document.getElementById('chatBody');
-      if(!phone){
+      if(!key){
         avatar.textContent='و'; title.textContent='اختر محادثة'; sub.textContent='ستظهر الرسائل هنا عند اختيار محادثة من القائمة.';
         badge.className='badge b-off'; badge.textContent='لا توجد محادثة محددة';
-        body.innerHTML=`<div class="chat-empty"><div><div class="big"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/></svg></div><h3>محادثات واتساب</h3><p>اختر محادثة من القائمة لعرض الرسائل، أو أرسل رسالة جديدة من الأسفل.</p></div></div>`;
+        body.innerHTML=`<div class="chat-empty"><div><div class="big"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/></svg></div><h3>محادثات واتساب</h3><p>اختر محادثة أو مجموعة من القائمة لعرض رسائلها، أو أرسل رسالة جديدة من الأسفل.</p></div></div>`;
         return;
       }
-      const conv=buildConversations().find(c=>c.phone===phone);
-      const name=(conv&&conv.name)||phone||'رقم غير معروف';
+      const conv=buildConversations().find(c=>c.key===key);
+      const name=(conv&&conv.name)||convKey(key)||'غير معروف';
       avatar.textContent=(name.trim().charAt(0)||'؟');
       title.textContent=name;
-      sub.textContent=(conv&&conv.name && phone!=='unknown')?phone:(phone==='unknown'?'رقم غير معروف':'محادثة واتساب');
+      sub.textContent=conv&&conv.isGroup?(key+' • مجموعة'):(key);
       badge.className='badge b-wa'; badge.innerHTML='<span class="badge-dot"></span><span>'+msgs.length+' رسالة</span>';
       if(!msgs.length){ body.innerHTML=`<div class="chat-empty"><div><div class="big"><svg viewBox="0 0 24 24"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5Z"/></svg></div><h3>لا توجد رسائل</h3><p>لا توجد رسائل محفوظة لهذه المحادثة.</p></div></div>`; return; }
       let html=''; let lastDay='';
@@ -737,6 +787,7 @@
       const data=await api('/api/bootstrap');
       state.settings=data.settings||state.settings;
       state.messages=(data.messages||[]).slice().sort((a,b)=> new Date(b.created)-new Date(a.created));
+      state.chats=data.whatsappChats||[];
       state.reps=data.reps||[];
       state.orders=data.orders||[];
       const storeName=(state.settings.storeName||'روز أونلاين').trim();
@@ -758,6 +809,14 @@
         renderHealth(wa);
         if(!silent) toast('تم تحديث حالة الاتصال');
       }catch(e){ if(!silent) toast(e.message||'تعذر جلب الحالة','error'); }
+    }
+
+    async function syncChats(){
+      try{
+        const data = await api('/api/integrations/whatsapp/chats/sync',{method:'POST'});
+        toast('تمت المزامنة: '+(data.total||0)+' محادثة، '+(data.groups||0)+' مجموعة');
+        await loadData();
+      }catch(e){ toast(e.message||'فشلت المزامنة','error'); }
     }
 
     async function connectWhatsApp(){
@@ -794,7 +853,7 @@
       try{
         await api('/api/integrations/whatsapp/send',{method:'POST',body:JSON.stringify({to,text})});
         document.getElementById('sendText').value=''; toast('تم إرسال الرسالة');
-        state.selectedPhone=to; await loadData(); renderConversations(); renderChat();
+        state.selectedChat=to; await loadData(); renderConversations(); renderChat();
       }catch(e){ console.error(e); toast(e.message||'فشل إرسال الرسالة','error'); }
       finally{ btn.disabled=false; btn.style.opacity=''; }
     }
